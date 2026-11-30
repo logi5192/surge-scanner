@@ -183,7 +183,7 @@ async function api(url){const r=await fetch(url,{headers:{'APCA-API-KEY-ID':S.ke
   return r.json()}
 const qs=o=>new URLSearchParams(o).toString();
 async function pool(items,n,fn){let i=0;await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length){const k=i++;await fn(items[k])}}))}
-async function getBars(syms,tf,start,end,feed){const out={};for(let i=0;i<syms.length;i+=100){let tok=null;do{const q={symbols:syms.slice(i,i+100).join(','),timeframe:tf,start,limit:10000,feed:feed||S.feed,adjustment:'raw',sort:'asc'};if(end)q.end=end;if(tok)q.page_token=tok;const j=await api(DATA+'/v2/stocks/bars?'+qs(q));for(const[s,a]of Object.entries(j.bars||{}))(out[s]=out[s]||[]).push(...a);tok=j.next_page_token}while(tok)}return out}
+async function getBars(syms,tf,start,end,feed,adj){const out={};for(let i=0;i<syms.length;i+=100){let tok=null;do{const q={symbols:syms.slice(i,i+100).join(','),timeframe:tf,start,limit:10000,feed:feed||S.feed,adjustment:adj||'raw',sort:'asc'};if(end)q.end=end;if(tok)q.page_token=tok;const j=await api(DATA+'/v2/stocks/bars?'+qs(q));for(const[s,a]of Object.entries(j.bars||{}))(out[s]=out[s]||[]).push(...a);tok=j.next_page_token}while(tok)}return out}
 async function snaps(syms){const out={},ch=[];for(let i=0;i<syms.length;i+=400)ch.push(syms.slice(i,i+400));
   await pool(ch,4,async c=>{const j=await api(DATA+'/v2/stocks/snapshots?'+qs({symbols:c.join(','),feed:S.feed}));Object.assign(out,j.snapshots||j)});return out}
 
@@ -226,14 +226,15 @@ function refClose(sn,today){const c=[sn.dailyBar,sn.prevDailyBar].filter(x=>x&&e
 function lastPx(sn){let p=0,t=0;const lt=sn.latestTrade,mb=sn.minuteBar;if(lt){p=lt.p;t=Date.parse(lt.t)}if(mb&&Date.parse(mb.t)>t){p=mb.c;t=Date.parse(mb.t)}return[p,t]}
 
 // ---------- 실시간 스캔 ----------
-const BC={};let ADV=ls.get('ss_adv',{day:'',m:{}}),FULL={at:0,hot:[],n:0,px:{}};
+const BC={};let ADV=ls.get('ss_adv2',{day:'',m:{}}),FULL={at:0,hot:[],n:0,px:{}};
 async function updateBars(syms){const day=etp().date,t4=iso(Math.min(etTime(4),Date.now()-60*6e4)),fresh=[],inc=[];
   for(const s of syms){const c=BC[s];if(!c||c.day!==day||!c.bars.length)fresh.push(s);else inc.push(s)}
   if(fresh.length){const r=await getBars(fresh,'1Min',t4);for(const s of fresh)BC[s]={day,bars:r[s]||[]}}
   if(inc.length){const st=Math.min(...inc.map(s=>Date.parse(BC[s].bars[BC[s].bars.length-1].t)));const r=await getBars(inc,'1Min',iso(st));
     for(const s of inc){const nb=r[s]||[];if(!nb.length)continue;const cut=Date.parse(nb[0].t);BC[s].bars=BC[s].bars.filter(b=>Date.parse(b.t)<cut).concat(nb)}}}
 async function updateAdv(syms){const day=etp().date;if(ADV.day!==day)ADV={day,m:{}};const need=syms.filter(s=>!(s in ADV.m));
-  if(need.length){const r=await getBars(need,'1Day',iso(Date.now()-35*864e5),iso(etTime(0)),'sip');for(const s of need){const a=(r[s]||[]).slice(-10);ADV.m[s]=a.length?a.reduce((x,b)=>x+b.v,0)/a.length:0}ls.set('ss_adv',ADV)}}
+  // 분할 보정(adjustment=split) 일봉: 주식병합 직후 종목의 전일 종가·평균 거래량을 바로잡는다
+  if(need.length){const r=await getBars(need,'1Day',iso(Date.now()-35*864e5),iso(etTime(0)),'sip','split');for(const s of need){const a=(r[s]||[]).slice(-10);ADV.m[s]={v:a.length?a.reduce((x,b)=>x+b.v,0)/a.length:0,pc:a.length?a[a.length-1].c:0}}ls.set('ss_adv2',ADV)}}
 function watchList(){return S.watch.toUpperCase().split(/[\s,]+/).filter(x=>/^[A-Z.]{1,6}$/.test(x))}
 async function scanLive(){const now=Date.now(),today=etp().date,U=await universe(),W=watchList();
   const full=now-FULL.at>=S.full*1000||!FULL.hot.length;
@@ -247,7 +248,8 @@ async function scanLive(){const now=Date.now(),today=etp().date,U=await universe
   if(full){FULL.at=now;FULL.hot=hot;FULL.n=syms.length}
   cand.sort((a,b)=>b.chg-a.chg);const top=cand.filter(c=>c.watch).concat(cand.filter(c=>!c.watch).slice(0,60));
   if(!top.length)return[];const ts=top.map(c=>c.sym);await updateBars(ts);await updateAdv(ts);
-  return top.map(c=>{const m=metrics(c.price,(BC[c.sym]||{}).bars,now),adv=ADV.m[c.sym]||0;return Object.assign(c,m,{adv,vr:adv?m.volToday/adv:0})})}
+  return top.map(c=>{const d=ADV.m[c.sym]||{},adv=d.v||0;if(d.pc>0){c.prevC=d.pc;c.chg=(c.price/d.pc-1)*100}
+    const m=metrics(c.price,(BC[c.sym]||{}).bars,now);return Object.assign(c,m,{adv,vr:adv?m.volToday/adv:0})}).filter(c=>c.watch||c.chg>=S.cand)}
 
 // ---------- 데모 ----------
 let DM=null;
