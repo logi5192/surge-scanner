@@ -98,7 +98,23 @@ function snaps(syms) {
 
 // ---------- 시트 ----------
 function book() { const id = props().getProperty('SHEET_ID'); return id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet() }
-function sheet(name, hdr) { const b = book(); let x = b.getSheetByName(name); if (!x) { x = b.insertSheet(name); x.getRange(1, 1, 1, hdr.length).setValues([hdr]); x.setFrozenRows(1) } return x }
+const SHEET_OK = {};
+const LINKED = ['ranks', 'summary', 'analysis', 'days']; // 행 번호로 서로 이어져 있어 함께 보관 처리
+function sheet(name, hdr) {
+  const b = book(); let x = b.getSheetByName(name);
+  if (x && !SHEET_OK[name]) {
+    const h = x.getRange(1, 1, 1, hdr.length).getValues()[0].map(String);
+    if (x.getLastRow() >= 1 && h.join('|') !== hdr.join('|')) { archiveSheets(LINKED.includes(name) ? LINKED : [name]); x = b.getSheetByName(name) } else SHEET_OK[name] = true
+  }
+  if (!x) { x = b.insertSheet(name); x.getRange(1, 1, 1, hdr.length).setValues([hdr]); x.setFrozenRows(1); SHEET_OK[name] = true }
+  return x
+}
+// 예전 열 구성의 시트는 지우지 않고 이름만 바꿔 보관 (예: summary_구버전_1204_1630)
+function archiveSheets(names) {
+  const b = book(), tag = '_구버전_' + fmt(Date.now(), TZK, 'MMdd_HHmm');
+  for (const n of names) { const x = b.getSheetByName(n); if (x) { x.setName(n + tag); SHEET_OK[n] = false } }
+  Logger.log('열 구성이 바뀐 시트를 보관했습니다: ' + names.join(', ') + ' → 이름 뒤에 ' + tag)
+}
 function append(name, hdr, rows) { if (!rows.length) return 0; const x = sheet(name, hdr), r0 = x.getLastRow() + 1; x.getRange(r0, 1, rows.length, rows[0].length).setValues(rows); return r0 }
 
 // ---------- 종목 목록 / ETF 제외 (앱과 같은 규칙) ----------
@@ -391,6 +407,38 @@ function trackUpdate(TR, D, now, top, topA, rows, step) {
 }
 
 // ---------- 장 마감 정산 ----------
+// ── 종목별 잠금('오늘 거래함') 기록: 앱이 1분 취소 유예 뒤에 보냄. 장 마감 정산 때 잠금 이후 움직임을 채움(앱에는 보여주지 않음)
+const H_LOCK = ['거래일', '종목', '잠금(KST)', '잠금가', '해제(KST)', '출처', '기기', '잠금ms', '해제ms', '이후 최고', '최고%', '최고 시각(KST)', '이후 최저', '최저%', '최저 시각(KST)', '마지막가', '마지막%', '+4/−8 먼저', '정산'];
+function lockAdd(p) {
+  const sym = String(p.s || '').toUpperCase(), lt = +p.lt, u = +p.u, px = +p.p;
+  if (!/^[A-Z.]{1,6}$/.test(sym) || !(lt > 0) || !(u > lt)) return { ok: false, err: '잠금 값이 올바르지 않습니다' };
+  const x = sheet('locks', H_LOCK), n = x.getLastRow() - 1;
+  if (n > 0 && x.getRange(2, 1, n, 9).getValues().some(r => r[1] === sym && +r[7] === lt)) return { ok: true, dup: true };
+  const td = etp(lt).date, kst = t => T(fmt(t, TZK, 'yyyy-MM-dd HH:mm'));
+  append('locks', H_LOCK, [[T(td), sym, kst(lt), px || '', kst(u), String(p.src || 'manual').slice(0, 10), String(p.dev || '').slice(0, 10), lt, u, '', '', '', '', '', '', '', '', '', '']]);
+  return { ok: true }
+}
+function lockList(now) {
+  const x = sheet('locks', H_LOCK), n = x.getLastRow() - 1; if (n < 1) return [];
+  return x.getRange(2, 1, n, 9).getValues().filter(r => +r[8] > now).map(r => ({ s: r[1], p: +r[3] || 0, t: +r[7], until: +r[8], src: r[5] }))
+}
+function settleLocks(now) {
+  const x = sheet('locks', H_LOCK), n = x.getLastRow() - 1; if (n < 1) return 0;
+  const v = x.getRange(2, 1, n, H_LOCK.length).getValues(), due = [];
+  v.forEach((r, i) => { if (!r[18] && +r[7] > 0 && +r[7] < now) due.push(i) }); if (!due.length) return 0;
+  const kst = t => T(fmt(t, TZK, 'MM-dd HH:mm'));
+  for (const i of due) {
+    const r = v[i], lt = +r[7], end = Math.min(+r[8], now), px = +r[3];
+    let b = []; try { b = (barsPar([r[1]], '1Min', new Date(lt).toISOString(), new Date(end).toISOString(), 'raw')[r[1]] || []).filter(k => k.t >= lt && k.t < end) } catch (e) { r[18] = '오류: ' + String(e.message).slice(0, 40); continue }
+    if (!b.length) { r[18] = '거래시간 없음'; continue }
+    const ref = px > 0 ? px : b[0].o; let hi = b[0], lo = b[0], first = '';
+    for (const k of b) { if (k.h > hi.h) hi = k; if (k.l < lo.l) lo = k; if (!first) { if (k.l <= ref * 0.92) first = '−8% 먼저'; else if (k.h >= ref * 1.04) first = '+4% 먼저' } }
+    const last = b[b.length - 1].c, pc = y => +((y / ref - 1) * 100).toFixed(1);
+    r.splice(9, 10, hi.h, pc(hi.h), kst(hi.t), lo.l, pc(lo.l), kst(lo.t), last, pc(last), first || '둘 다 없음', '정산 ' + fmt(now, TZK, 'MM-dd HH:mm'))
+  }
+  for (const i of due) x.getRange(i + 2, 1, 1, H_LOCK.length).setValues([v[i]]);
+  return due.length
+}
 function eod(D) {
   const TR = getBigJ('TRACK', {}), syms = Object.keys(TR);
   const res = syms.length ? analyzeDay(D.td, syms, D) : {};
@@ -404,6 +452,7 @@ function eod(D) {
   append('summary', H_SUM, sum); append('analysis', H_ANA, ana);
   const ranks = sheet('ranks', H_RANK);
   append('days', H_DAY, [[T(D.td), D.rankStart || '', D.rankStart ? ranks.getLastRow() : '', D.ticks || 0, Math.round((D.rt || 0) / 6e4), D.calls || 0, 'done', D.err || '']]);
+  try { settleLocks(Date.now()) } catch (e) { }
   prune()
 }
 function sumRow(td, s, x, a, src) {
@@ -468,17 +517,26 @@ function rebuildNext(n) {
 function dayData(td) {
   const D = dayPlan(td); if (!D) throw new Error(td + ' 은 미국 거래일이 아닙니다');
   const U = universe(td), pc = {};
-  const dly = barsPar(U, '1Day', iso(Date.parse(td + 'T12:00:00Z') - 12 * 864e5), iso(etAt(td, 0, 0) - 6e4), 'split');
-  for (const s in dly) { const a = dly[s].filter(b => etp(b.t).date < td); if (a.length) pc[s] = a[a.length - 1].c }
-  const hr = barsPar(U.filter(s => pc[s] > 0 && pc[s] <= CFG.pmax / (1 + CFG.chg / 100)), '1Hour', iso(D.pmStart), iso(D.close), 'split');
+  // 분할 보정 봉은 '오늘' 기준이라, 그 뒤에 액면병합한 종목은 과거 가격이 부풀어 $0.5~15 필터에서 빠진다.
+  // 그날의 원래 가격(raw)과 보정 가격의 비율 F로 모든 값을 '그날 기준'으로 되돌린다 (가격 ÷F, 거래량 ×F)
+  const dly = barsPar(U, '1Day', iso(Date.parse(td + 'T12:00:00Z') - 12 * 864e5), iso(etAt(td, 23, 59)), 'split');
+  const raw1 = barsPar(U, '1Day', iso(etAt(td, 0, 0)), iso(etAt(td, 23, 59)), 'raw'), F = {};
+  for (const s in dly) {
+    const t = dly[s].find(b => etp(b.t).date === td), r = (raw1[s] || []).find(b => etp(b.t).date === td);
+    F[s] = t && r && r.c > 0 && t.c > 0 ? t.c / r.c : 1; if (Math.abs(F[s] - 1) < 0.02) F[s] = 1;
+    const a = dly[s].filter(b => etp(b.t).date < td); if (a.length) pc[s] = a[a.length - 1].c / F[s]
+  }
+  const hr = asOf(barsPar(U.filter(s => pc[s] > 0 && pc[s] <= CFG.pmax / (1 + CFG.chg / 100)), '1Hour', iso(D.pmStart), iso(D.close), 'split'), F);
   const C = [];
   for (const s in hr) { const p = pc[s]; let best = 0, dv = 0; for (const b of hr[s]) { dv += b.v * (b.vw || b.c); if (b.l <= CFG.pmax && b.h >= CFG.pmin) best = Math.max(best, (Math.min(b.h, CFG.pmax) / p - 1) * 100) } if (best >= CFG.chg && dv >= CFG.minDv) C.push({ s: s, best: best, dv: dv }) }
   C.sort((a, b) => b.best - a.best); const top = C.slice(0, 60), cs = top.map(x => x.s);
   const sess = { ah0: D.prev ? etAt(D.prev, 16, 0) : 0, ah0e: D.prev ? etAt(D.prev, 20, 0) : 0, pre: D.pmStart, open: D.open, close: D.close, end: D.end };
-  const mb = cs.length ? barsPar(cs, '1Min', iso(sess.ah0 || sess.pre), iso(sess.end), 'split', 1200) : {}, adv = cs.length ? advOf(td, cs, D.pmStart) : {};
+  const mb = cs.length ? asOf(barsPar(cs, '1Min', iso(sess.ah0 || sess.pre), iso(sess.end), 'split', 1200), F) : {}, adv = {};
+  if (cs.length) { const a0 = advOf(td, cs, D.pmStart); for (const s of cs) { const x = a0[s] || {}, f = F[s] || 1; adv[s] = { v: (x.v || 0) * f, pc: (x.pc || 0) / f } } }
   let news = {}; try { if (cs.length) news = fetchNews(cs, iso(sess.ah0 || etAt(td, 0, 0)), iso(sess.end), 3) } catch (e) { }
-  return { td: td, D: D, sess: sess, cs: cs, cand: top, pc: pc, mb: mb, adv: adv, news: news }
+  return { td: td, D: D, sess: sess, cs: cs, cand: top, pc: pc, mb: mb, adv: adv, news: news, F: F }
 }
+function asOf(m, F) { for (const s in m) { const f = F[s] || 1; if (f !== 1) m[s] = m[s].map(b => ({ t: b.t, o: b.o / f, h: b.h / f, l: b.l / f, c: b.c / f, v: b.v * f, vw: b.vw ? b.vw / f : b.vw })) } return m }
 // 실시간과 같은 일정(1분/5분)·같은 점수 공식으로 시점마다 1~5위를 다시 매긴다
 // 과거 호가가 없어 스프레드 감점은 빠짐 → 실제 그날 화면 순위와 일부 다를 수 있음
 function simDay(X, t0) {
@@ -531,7 +589,7 @@ function reverseSplits(syms, from, to) {
 // ---------- SEC 증자 서류 ----------
 // 선반등록(S-3·F-3)은 최대 3년 유효 → 3년, 투자설명서·증권신고(424B·S-1·F-1)는 1년, 30일 안이면 '최근' 표시
 const SEC_SHELF = /^(S-3|F-3|S-3ASR|F-3ASR)(\/A)?$/, SEC_OFFER = /^(424B[1-8]|S-1|F-1|S-1MEF|F-1MEF)(\/A)?$/;
-function secUA() { let e = ''; try { e = Session.getEffectiveUser().getEmail() } catch (x) { } return 'NiceTiming personal research ' + (e || 'no-email') }
+function secUA() { let e = props().getProperty('SEC_EMAIL') || ''; if (!e) try { e = Session.getEffectiveUser().getEmail() } catch (x) { } return 'NiceTiming personal research ' + (e || 'no-email') }
 function secGet(url) { CALLS++; const r = UrlFetchApp.fetch(url, { headers: { 'User-Agent': secUA() }, muteHttpExceptions: true }), c = r.getResponseCode(); if (c !== 200) throw new Error('SEC ' + c + (c === 403 ? ' (접근 차단)' : '')); return JSON.parse(r.getContentText()) }
 function secCikMap() { const hit = getBig('sec:cik'); if (hit) return JSON.parse(hit); const j = secGet('https://www.sec.gov/files/company_tickers.json'), m = {}; for (const k in j) m[String(j[k].ticker).toUpperCase()] = j[k].cik_str; putBig('sec:cik', JSON.stringify(m), 21600); return m }
 // 종목별 최근 4년 증자 관련 서류 [양식, 날짜, 접수 시각] (하루 캐시, 요청 간격 0.15초). 판정은 secSummary가 기준 시점별로 3년/1년 적용
@@ -627,6 +685,8 @@ function doGet(e) {
     if (a === 'days') return out_({ ok: true, days: readDays(), today: getJ('DAY', {}).td || '' });
     if (a === 'live') { const D = getJ('DAY', {}), d = D.done ? readDays().find(x => x.td === D.td) : null; return out_({ ok: true, day: dayInfo(D), track: getBigJ('TRACK', {}), timeline: d ? (d.from ? timeline(+d.from, +d.to, D.td) : []) : D.rankStart ? timeline(D.rankStart, 0, D.td) : [] }) }
     if (a === 'day') return out_(Object.assign({ ok: true }, readDay(p.d)));
+    if (a === 'lock') return out_(lockAdd(p));
+    if (a === 'locks') return out_({ ok: true, locks: lockList(Date.now()) });
     if (a === 'sec') { const syms = String(p.s || '').toUpperCase().split(/[\s,]+/).filter(x => /^[A-Z.]{1,6}$/.test(x)).slice(0, 25); return out_({ ok: true, sec: secTags(syms) }) }
     if (a === 'col') { const C = getJ('COL', null); return out_({ ok: true, col: C ? { n: C.days.length, done: C.done.length, failed: Object.keys(C.fail || {}).filter(d => C.fail[d] >= 2 && C.done.includes(d)), secErrDays: Object.keys(C.secErr || {}).length, fin: !!C.fin, err: C.err, last: C.last, rtToday: Math.round((C.rt[fmt(Date.now(), TZK, 'yyyy-MM-dd')] || 0) / 6e4) } : null }) }
     if (a === 'rebuild') return out_(Object.assign({ ok: true }, p.d ? { done: p.d, info: rebuildDay(p.d), remaining: [] } : rebuildNext(+p.n || 3)));
