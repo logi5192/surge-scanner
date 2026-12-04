@@ -100,6 +100,11 @@ function snaps(syms) {
 function book() { const id = props().getProperty('SHEET_ID'); return id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet() }
 const SHEET_OK = {};
 const LINKED = ['ranks', 'summary', 'analysis', 'days']; // 행 번호로 서로 이어져 있어 함께 보관 처리
+// 재구성 때 metrics가 수만 번 불리므로 날짜 계산(Utilities.formatDate)을 거래일별로 한 번만
+const DAYCLK = {};
+function dayClock(td) { return DAYCLK[td] || (DAYCLK[td] = { o930: etAt(td, 9, 30), t0700: etAt(td, 7, 0) }) }
+function etp0(now, td) { return td && now >= etAt0(td) && now < etAt0(td) + 864e5 ? td : etp(now).date }
+function etAt0(td) { return dayClock(td).o930 - 570 * 6e4 } // 그날 00:00 ET
 function sheet(name, hdr) {
   const b = book(); let x = b.getSheetByName(name);
   if (x && !SHEET_OK[name]) {
@@ -139,7 +144,7 @@ function buckets(b) {
 }
 function metrics(price, b, now, td) {
   const r = { m5: 0, prev: 0, best: 0, spike: 0, start: null, runStart: 0, low35: 0, vwap: 0, above: false, vwapDist: 0, vwapSlope: 0, vwapUp: false, vwapOver: false, priceFade: false, vwapBad: true, pmHigh: 0, dayHigh: 0, volToday: 0, bk: [] };
-  if (!b || !b.length) return r; const o930 = etAt(td, 9, 30); let pv = 0, vv = 0, ph = 0, dh = 0;
+  if (!b || !b.length) return r; const o930 = dayClock(td).o930; let pv = 0, vv = 0, ph = 0, dh = 0;
   for (const x of b) { const tp = x.vw || (x.h + x.l + x.c) / 3; pv += tp * x.v; vv += x.v; if (x.h > dh) dh = x.h; if (tt(x) < o930) ph = Math.max(ph, x.h) }
   r.volToday = vv; r.vwap = vv ? pv / vv : 0; r.above = r.vwap > 0 && price >= r.vwap; r.vwapDist = r.vwap > 0 ? (price / r.vwap - 1) * 100 : 0; r.pmHigh = ph; r.dayHigh = dh;
   const k = buckets(b); r.bk = k; const cur = k[k.length - 1];
@@ -149,7 +154,7 @@ function metrics(price, b, now, td) {
   r.best = Math.max(r.m5, r.prev);
   r.reclaim = false; if (r.above && k.length >= 3) { for (const j of [k.length - 2, k.length - 3]) { const x = k[j]; if (x && x.vw && x.c < x.vw) { r.reclaim = true; break } } }
   r.priceFade = (r.m5 <= -3 && r.prev < 0); r.vwapOver = r.vwap > 0 && r.vwapDist > CFG.vwapMax; r.vwapBad = !r.above || !r.vwapUp || r.vwapOver || r.priceFade;
-  { const e = etp(now); r.vwHard = e.h * 60 + e.mi >= 420 && r.vwapDist > 15 } // 07시(ET) 이후 VWAP 15% 초과 → 우선순위 제외 (앱과 같은 규칙)
+  { r.vwHard = now >= dayClock(etp0(now, td)).t0700 && r.vwapDist > 15 } // 07시(ET) 이후 VWAP 15% 초과 → 우선순위 제외 (앱과 같은 규칙)
   const st = k.filter(x => now - x.t <= 60 * 6e4).find(x => (x.h / x.o - 1) * 100 >= CFG.m5); if (st) { r.start = st.t; r.runStart = (price / st.o - 1) * 100 }
   const r35 = k.filter(x => now - x.t <= 35 * 6e4); if (r35.length) { const lo = Math.min(...r35.map(x => x.l)); r.low35 = lo > 0 ? (price / lo - 1) * 100 : 0 }
   return r
@@ -720,6 +725,7 @@ function setup() {
   for (const [n, h] of [['ranks', H_RANK], ['summary', H_SUM], ['analysis', H_ANA], ['runs', H_RUN], ['days', H_DAY]]) sheet(n, h);
   delTriggers();
   ScriptApp.newTrigger('arm').timeBased().atHour(16).nearMinute(45).everyDays(1).inTimezone(TZK).create();
+  { const C = getJ('COL', null); if (C && !C.fin) ScriptApp.newTrigger('collectTick').timeBased().everyMinutes(5).create() } // setup을 다시 실행해도 진행 중인 40일 수집은 이어서
   p.deleteProperty('DAY'); arm();
   const D = getJ('DAY', {});
   Logger.log('설치 완료. 앱에 넣을 토큰: ' + p.getProperty('TOKEN'));

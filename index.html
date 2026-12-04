@@ -195,7 +195,7 @@ button,input,select{font:inherit;color:inherit}button{cursor:pointer}
   <div class="f"><label>우선순위 탭: 세 조건 모두 충족만</label><select id="s_strict"><option value="0">아니오</option><option value="1">예</option></select></div>
   <div class="f"><label>VWAP 상승 추세·범주만 표시<small>VWAP 하락 전환·이탈·과이격 종목 제외</small></label><select id="s_vwapTrend"><option value="1">예 (추천)</option><option value="0">아니오</option></select></div>
   <div class="f"><label>VWAP 상단 허용 범주 (%)<small>VWAP 대비 이 비율 이내 상승 종목 중심</small></label><input id="s_vwapMax" type="number" step="5" inputmode="decimal"></div>
-  <div class="f"><label>07시(ET) 이후 VWAP 제외 기준 (%)<small>이보다 VWAP 위로 벌어지면 우선순위에서 제외 (2년 검증 기본 15)</small></label><input id="s_vwHard" type="number" step="1" inputmode="decimal"></div>
+  <div class="f"><label>07시(ET) 이후 VWAP 제외 기준 (%)<small>이보다 VWAP 위로 벌어지면 우선순위에서 제외. 2년 검증 기준 15 — 서버 기록은 15로 고정이라 바꾸면 복기 탭과 달라집니다</small></label><input id="s_vwHard" type="number" step="1" inputmode="decimal"></div>
   <div class="f"><label>빠른 갱신 주기 (초)<small>후보·급등 종목만</small></label><select id="s_iv"><option>15</option><option>20</option><option>30</option><option>60</option></select></div>
   <div class="f"><label>전 종목 스캔 주기 (초)</label><select id="s_full"><option>60</option><option>90</option><option>120</option><option>180</option></select></div>
   <div class="f w"><label>관심 티커 (쉼표 구분, 조건과 무관하게 항상 표시)</label><input id="s_watch" placeholder="예: ABCD, WXYZ" autocapitalize="characters"></div>
@@ -332,7 +332,7 @@ function metrics(price,b,now){const r={m5:0,prev:0,best:0,spike:0,start:null,run
   r.priceFade=(r.m5<=-3&&r.prev<0);
   r.vwapOver=r.vwap>0&&r.vwapDist>(S.vwapMax||25);
   r.vwapBad=!r.above||!r.vwapUp||r.vwapOver||r.priceFade;
-  {const e=etp(new Date(now)),after7=e.h*60+e.mi>=420;const hv=+S.vwHard||15;r.vwHard=after7&&r.vwapDist>hv;r.vwSoft=after7&&r.vwapDist>Math.min(10,hv)&&!r.vwHard}
+  {const e=etp(new Date(now)),after7=e.h*60+e.mi>=420;const hv=S.vwHard===''||S.vwHard==null||isNaN(+S.vwHard)?15:+S.vwHard;r.vwHard=after7&&r.vwapDist>hv;r.vwSoft=after7&&r.vwapDist>Math.min(10,hv)&&!r.vwHard}
   r.chase=r.m5>25||r.fromLow>30;r.hiOld=r.sinceHi>10;r.thin=r.liq30>=0.3;
   const st=k.filter(x=>now-x.t<=60*6e4).find(x=>(x.h/x.o-1)*100>=S.m5);if(st){r.start=st.t;r.runStart=(price/st.o-1)*100}
   const r35=k.filter(x=>now-x.t<=35*6e4);if(r35.length){const lo=Math.min(...r35.map(x=>x.l));r.low35=lo>0?(price/lo-1)*100:0}
@@ -395,12 +395,12 @@ async function scanLive(){const now=Date.now(),today=etp().date,U=await universe
   // 저가주($0.25 미만)가 급등해 들어오는 경우를 놓치지 않도록 아래쪽 가격 제한은 두지 않는다
   let syms=full?U.filter(s=>{const p=FULL.px[s];return p==null||p<=S.pmax*1.5}):FULL.hot.slice();
   syms=[...new Set(syms.concat(W))];
-  const sn=await snaps(syms),cand=[],hot=[],OPEN=new Set(LOG().e.filter(x=>x.open).map(x=>x.sym));
+  const sn=await snaps(syms),cand=[],hot=[],HELD_SET=new Set(LOG().e.filter(x=>x.open).map(x=>x.sym)),WL=watchList();
   for(const s of syms){const x=sn[s];if(!x)continue;const[p,t]=lastPx(x);if(!p)continue;if(full)FULL.px[s]=p;
-    if(etp(new Date(t)).date!==today)continue;const pc=refClose(x,today);if(!pc)continue;const chg=(p/pc-1)*100,w=W.includes(s);
+    if(etp(new Date(t)).date!==today)continue;const pc=refClose(x,today);if(!pc)continue;const chg=(p/pc-1)*100,w=WL.includes(s)||HELD_SET.has(s);
     if(p>=S.pmin*0.8&&p<=S.pmax*1.2&&chg>=3)hot.push(s);
     const q=x.latestQuote,spr=q&&q.ap>0&&q.bp>0&&q.ap>=q.bp?(q.ap-q.bp)/((q.ap+q.bp)/2)*100:null;
-    if(w||(p>=S.pmin&&p<=S.pmax&&chg>=S.cand))cand.push({sym:s,name:NAME[s]||'',price:p,prevC:pc,chg,watch:w,held:OPEN.has(s),lt:t,bid:q&&q.bp,ask:q&&q.ap,spr})}
+    if(w||W.includes(s)||(p>=S.pmin&&p<=S.pmax&&chg>=S.cand))cand.push({sym:s,name:NAME[s]||'',price:p,prevC:pc,chg,watch:w,held:HELD_SET.has(s),lt:t,bid:q&&q.bp,ask:q&&q.ap,spr})}
   if(full){FULL.at=now;FULL.hot=hot;FULL.n=syms.length}
   cand.sort((a,b)=>b.chg-a.chg);const top=cand.filter(c=>c.watch).concat(cand.filter(c=>!c.watch).slice(0,60));
   if(!top.length)return[];const ts=top.map(c=>c.sym);await updateBars(ts);await updateAdv(ts);
@@ -423,7 +423,9 @@ function scanDemo(){const now=Date.now();
 // ---------- 주기 ----------
 let rows=[],tab=ls.get('ss_tab','pri'),sel=null,seen=new Set(),newSet=new Set(),lastOk=null,err='',busy=false,next=0,alertOn=false,actx=null,wake=null;
 const CUSTOM_E={}; // 차트 터치 또는 수동 입력된 종목별 진입가/수량 유지
-function inTab(t,r){if(isSL(r.sym))return false;if(t!=='all'&&!r.watch){if(r.illiq)return false;if(S.vwapTrend&&((r.vwapBad&&!r.reclaim)||r.vwHard))return false}const c=r.chg>=S.chg,m=r.best>=S.m5,v=r.vr>=S.vr||r.spike>=S.vs;if(t==='pri')return S.strict?(c&&m&&v):c;if(t==='m5')return m;if(t==='vol')return v;return true}
+function inTab(t,r){if(isSL(r.sym))return false;if(t!=='all'&&!r.watch){if(r.illiq)return false;if(S.vwapTrend&&((r.vwapBad&&!r.reclaim)||r.vwHard))return false}
+  // 우선순위: 2년 검증에서 확인된 위험(저유동·유사 장면 하락 50건+)과 체결 멈춤은 뺀다. 남는 종목이 없으면 빈 화면
+  if(t==='pri'&&!r.watch){if(r.thin||r.halt)return false;simEnsure(r);if(r.sim&&r.sim.red)return false}const c=r.chg>=S.chg,m=r.best>=S.m5,v=r.vr>=S.vr||r.spike>=S.vs;if(t==='pri')return S.strict?(c&&m&&v):c;if(t==='m5')return m;if(t==='vol')return v;return true}
 async function cycle(){if(busy)return;busy=true;err='';drawStat();
   try{const live=!S.demo&&S.key&&S.sec;if(live)await loadCal();const r=S.demo?scanDemo():live?await scanLive():null;
     if(r){const now=Date.now();for(const x of r)x.score=score(x,now);
@@ -679,9 +681,13 @@ async function recordEntry(sym,price,qty){if(isLocked())return;const l=LOG();
     if(price<avg*0.999&&!await ask({title:'물타기 경고',body:`${esc(sym)} 평균 $${avg.toFixed(3)}보다 낮은 가격에 추가 진입하려 합니다.<br>매매일지에서 물타기 760건의 손익은 <b>−1억 786만 원</b>, 순손실 전체보다 컸습니다.`,ok:'그래도 기록',wait:10}))return;avgDownIgnored=price<avg*0.999}
   const pnl=realized(l);
   const nn=NW.m[sym],np=newsPick(nn);
-  const warn=[np&&np.neg?`⚠ 악재 뉴스 [${esc(np.tag)}] ${esc(np.h)}`:'',nn&&nn.st==='none'?'⚠ 확인된 뉴스 없음 — 재료 불명':'',rr.late?'⚠ 추격 구간입니다.':'',rr.wide?`⚠ 스프레드 ${f2(rr.spr,1)}% — 기준 ${S.maxSpread}% 초과.`:'',rr.faded?`⚠ 당일 고점 대비 ${Math.round(rr.fade)}%.`:''].filter(Boolean).join('<br>');
+  const warn=[np&&np.neg?`⚠ 악재 뉴스 [${esc(np.tag)}] ${esc(np.h)}`:'',nn&&nn.st==='none'?'⚠ 확인된 뉴스 없음 — 재료 불명':'',rr.late?'⚠ 추격 구간입니다.':'',rr.wide?`⚠ 스프레드 ${f2(rr.spr,1)}% — 기준 ${S.maxSpread}% 초과.`:'',rr.faded?`⚠ 당일 고점 대비 ${Math.round(rr.fade)}%.`:'',
+    (simEnsure(rr),rr.sim&&rr.sim.red)?`⚠ 비슷한 과거 장면 100개 중 ${rr.sim.h[5].D}건이 5분 뒤 −2% 이상 내림 (2년 검증: 평균 −2.1%)`:'',rr.thin?'⚠ 저유동 — 최근 30분 1분봉 30% 이상이 거래대금 1천 달러 미만 (2년 검증: 5분 평균 −3.1%)':'',
+    rr.vwHard?`⚠ VWAP +${Math.round(rr.vwapDist)}% 과이격`:'',(secOf(sym)||{}).r30?'⚠ SEC 증자 서류 30일 이내':'',(rsOf(sym)||{}).d?'⚠ 최근 1년 액면병합 이력':'',newsWait(sym)>0?'⚠ 뉴스 직후 — 첫 5분봉 마감 전':'',
+    bandOf(price)==='warn'?'⚠ $1~2 가격대 — 매매일지상 약한 구간':'',session()==='정규장'&&etMin()>=600&&etMin()<720?'⚠ 미 동부 10~12시 — 매매일지상 가장 약한 시간대':''].filter(Boolean).join('<br>'),
+    hot=!!(np&&np.neg)||!!(rr.sim&&rr.sim.red)||!!rr.thin||!!rr.vwHard||!!rr.wide||!!(secOf(sym)||{}).r30||newsWait(sym)>0;
   if(pnl>0){if(!await ask({title:'수익 중 재진입',body:`오늘 실현 +$${pnl.toFixed(0)}. 기록상 수익 중 재진입 거래는 <b>−7,353만 원</b>, 손실 거래 평균 −25%였습니다.${warn?'<br>'+warn:''}`,ok:'진입 기록',wait:10,checks:['손절 주문을 MTS에 이미 걸었다','계획한 셋업이고, 늦은 추격이 아니다','이 거래를 잃어도 오늘 수익이 남는다']}))return}
-  else if(!await ask({title:'진입 전 확인',body:`${esc(sym)} ${qty}주 @ $${price} · 손절 $${px(price*(1-S.stop/100))}${warn?'<br>'+warn:''}`,ok:'진입 기록',checks:[`MTS에 손절 주문(−${S.stop}%)을 걸었거나 바로 건다`,'스프레드와 호가를 확인했다','계획한 자리다 — 추격·물타기가 아니다']}))return;
+  else if(!await ask({title:hot?'위험 신호가 있는 진입':'진입 전 확인',body:`${esc(sym)} ${qty}주 @ $${price} · 손절 $${px(price*(1-S.stop/100))}${warn?'<br>'+warn:''}`,ok:'진입 기록',wait:hot?10:0,checks:[`MTS에 손절 주문(−${S.stop}%)을 걸었거나 바로 건다`,'스프레드와 호가를 확인했다','계획한 자리다 — 추격·물타기가 아니다']}))return;
   l.e.push({id:Date.now(),sym,t:Date.now(),price,qty,stop:+(price*(1-S.stop/100)).toFixed(4),open:true,sig:sg?sg.score:null,sigL:sg?sg.label:'',sess:session(),band:bandOf(price),spr:rr.spr!=null?+rr.spr.toFixed(2):null,chg:rr.chg!=null?+rr.chg.toFixed(1):null,avgDown:avgDownIgnored,chk:true,reentry:pnl>0});saveLog(l);
   toast(`기록: ${sym} ${qty}주 @ $${price} · 손절 $${(price*(1-S.stop/100)).toFixed(3)} 주문을 지금 거세요`,6000);
   if(l.e.length>=S.maxTrades)toast(`오늘 진입 ${l.e.length}/${S.maxTrades}건 — 다음 진입은 잠깁니다`,6000);render()}
@@ -707,7 +713,7 @@ const kstHM=t=>new Date(t).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'
 let slSending=false,slSyncAt=0,slFailAt=0;
 async function slServer(){const now=Date.now();if(S.demo||!rvOn()||slSending||now-slFailAt<3*6e4)return;slSending=true;
   try{for(const[sym,x]of Object.entries(SLK)){if(x.sent||now-x.t<SL_GRACE)continue;const j=await rvGet({a:'lock',s:sym,p:x.px,lt:x.t,u:x.until,src:x.src,dev:/Mobi|Android/i.test(navigator.userAgent)?'mobile':'pc'});if(j&&j.ok){x.sent=true;ls.set('ss_slock',SLK)}else{slFailAt=now;break}}
-    if(now-slFailAt>=3*6e4&&now-slSyncAt>5*6e4){slSyncAt=now;const j=await rvGet({a:'locks'});let ch=false;for(const y of(j&&j.locks)||[])if(y.until>now&&!SLK[y.s]){SLK[y.s]={t:y.t,until:y.until,px:y.p,src:y.src,sent:true,remote:true};ch=true}if(ch){ls.set('ss_slock',SLK);render()}}}
+    if(now-slFailAt>=3*6e4&&now-slSyncAt>5*6e4){slSyncAt=now;const j=await rvGet({a:'locks'});let ch=false;for(const y of(j&&j.locks)||[])if(y.until>now&&!SLK[y.s]){SLK[y.s]={t:y.t,until:y.until,px:y.p,src:y.src,sent:true,remote:true};ch=true}if(ch){ls.set('ss_slock',SLK);if(sel&&isSL(sel)){sel=null;$('dsheet')&&$('dsheet').classList.remove('open')}render()}}}
   catch(e){slFailAt=Date.now()}finally{slSending=false}}
 function slHTML(){slPrune();const L=Object.entries(SLK).sort((a,b)=>b[1].t-a[1].t),now=Date.now();
   return`<div class="lgc"><b>오늘 거래함 · 잠금 ${L.length}종목</b><div class="sm">다음 거래일 프리장 시작에 자동 해제 · 시세는 보여주지 않습니다</div>${L.length?L.map(([sym,x])=>{const left=Math.ceil((SL_GRACE-(now-x.t))/1e3);return`<div class="lgr"><div><b>${esc(sym)}</b> <span class="sm">${x.src==='close'?'청산 기록':'직접 잠금'}${x.remote?' · 다른 기기':''} · ${kstHM(x.until)} 해제</span></div>${!x.sent&&left>0?`<button class="btn" data-sunlock="${esc(sym)}">취소 (${left}초)</button>`:''}</div>`}).join(''):'<div class="sm" style="padding-top:6px">없음</div>'}</div>`}
@@ -741,7 +747,7 @@ const pxIn=p=>+p.toFixed(p<1?4:p<10?3:2);
 const ago=t=>{if(!t)return'–';const m=Math.round((Date.now()-t)/6e4);return kst(t)+' ('+(m<1?'방금':m+'분 전')+')'};
 const TABS=[['pri','우선순위'],['pm','18~20시'],['m5','5분 급등'],['vol','거래량 급증'],['all','전체 후보'],['log','기록'],['rv','복기']];
 function sorted(t){return rows.filter(r=>inTab(t,r)).sort((a,b)=>t==='m5'?(a.late-b.late)||(b.best-a.best):t==='vol'?b.vr-a.vr:b.score-a.score)}
-function badges(r){if(r.past)return'<span class="bd ba">과거 기록</span>';const vwB=r.reclaim?'<span class="bd bg">VWAP 재돌파</span>':r.above&&r.vwapUp&&!r.vwapOver&&!r.priceFade?'<span class="bd bp">VWAP↑</span>':(!r.above?'<span class="bd bl">VWAP↓</span>':(!r.vwapUp||r.priceFade?'<span class="bd bl">VWAP 꺾임</span>':(r.vwapOver&&!r.vwHard&&!r.vwSoft?`<span class="bd ba">VWAP +${Math.round(r.vwapDist)}%</span>`:'')));return[r.held?'<span class="bd bn">보유</span>':'',r.vwHard?`<span class="bd bl" title="07시(ET) 이후 VWAP 15% 초과 — 우선순위에서 제외. 2026년 검증 EV −5.9% (07~09:30 ET 기준)">과이격 +${Math.round(r.vwapDist)}%</span>`:r.vwSoft?`<span class="bd ba" title="07시(ET) 이후 VWAP 10~15% — 2026년 검증 EV −4.2% (10% 이하 −2.9%, 07~09:30 ET 기준)">과이격 +${Math.round(r.vwapDist)}%</span>`:'',r.chase?`<span class="bd bl" title="5분봉 +25% 초과 또는 당일 저점 대비 +30% 초과">추격</span>`:'',r.hiOld?`<span class="bd ba" title="당일 고점 이후 10분 넘게 신고가 없음">고점 ${r.sinceHi}분 전</span>`:'',r.thin?`<span class="bd ba" title="최근 30분 1분봉 중 ${Math.round(r.liq30*100)}%가 거래대금 1천 달러 미만">저유동</span>`:'',newsNeg(r.sym)?'<span class="bd bl">악재 뉴스</span>':'',(w=>w?`<span class="bd ba">뉴스 대기 ~${kst(w)}</span>`:'')(newsWait(r.sym)),riskBadges(r.sym),newSet.has(r.sym)?'<span class="bd bn">NEW</span>':'',r.late?'<span class="bd bl">늦음</span>':'',r.best>=S.m5&&!r.late?'<span class="bd bf">5분↑</span>':'',(r.vr>=S.vr||r.spike>=S.vs)?'<span class="bd bv">거래량</span>':'',r.band==='warn'?'<span class="bd ba">$1~2 주의</span>':'',vwB,r.watch?'<span class="bd">관심</span>':'',r.halt?`<span class="bd bl">정지? ${Math.round(r.stale)}분</span>`:'',r.illiq?'<span class="bd">거래 적음</span>':'',r.faded?`<span class="bd ba">고점 ${Math.round(r.fade)}%</span>`:'',r.wide?`<span class="bd bl">스프레드 ${f2(r.spr,1)}%</span>`:''].join('')}
+function badges(r){if(r.past)return'<span class="bd ba">과거 기록</span>';const vwB=r.reclaim?'<span class="bd bg">VWAP 재돌파</span>':r.above&&r.vwapUp&&!r.vwapOver&&!r.priceFade?'<span class="bd bp">VWAP↑</span>':(!r.above?'<span class="bd bl">VWAP↓</span>':(!r.vwapUp||r.priceFade?'<span class="bd bl">VWAP 꺾임</span>':(r.vwapOver&&!r.vwHard&&!r.vwSoft?`<span class="bd ba">VWAP +${Math.round(r.vwapDist)}%</span>`:'')));return[r.held?'<span class="bd bn">보유</span>':'',r.vwHard?`<span class="bd bl" title="07시(ET) 이후 VWAP ${S.vwHard===''||S.vwHard==null||isNaN(+S.vwHard)?15:+S.vwHard}% 초과 — 우선순위에서 제외. 15% 기준 2026년 검증 EV −5.9% (07~09:30 ET)">과이격 +${Math.round(r.vwapDist)}%</span>`:r.vwSoft?`<span class="bd ba" title="07시(ET) 이후 VWAP 10~15% — 2026년 검증 EV −4.2% (10% 이하 −2.9%, 07~09:30 ET 기준)">과이격 +${Math.round(r.vwapDist)}%</span>`:'',r.chase?`<span class="bd bl" title="5분봉 +25% 초과 또는 당일 저점 대비 +30% 초과">추격</span>`:'',r.hiOld?`<span class="bd ba" title="당일 고점 이후 10분 넘게 신고가 없음">고점 ${r.sinceHi}분 전</span>`:'',r.thin?`<span class="bd ba" title="최근 30분 1분봉 중 ${Math.round(r.liq30*100)}%가 거래대금 1천 달러 미만">저유동</span>`:'',newsNeg(r.sym)?'<span class="bd bl">악재 뉴스</span>':'',(w=>w?`<span class="bd ba">뉴스 대기 ~${kst(w)}</span>`:'')(newsWait(r.sym)),riskBadges(r.sym),newSet.has(r.sym)?'<span class="bd bn">NEW</span>':'',r.late?'<span class="bd bl">늦음</span>':'',r.best>=S.m5&&!r.late?'<span class="bd bf">5분↑</span>':'',(r.vr>=S.vr||r.spike>=S.vs)?'<span class="bd bv">거래량</span>':'',r.band==='warn'?'<span class="bd ba">$1~2 주의</span>':'',vwB,r.watch?'<span class="bd">관심</span>':'',r.halt?`<span class="bd bl">정지? ${Math.round(r.stale)}분</span>`:'',r.illiq?'<span class="bd">거래 적음</span>':'',r.faded?`<span class="bd ba">고점 ${Math.round(r.fade)}%</span>`:'',r.wide?`<span class="bd bl">스프레드 ${f2(r.spr,1)}%</span>`:''].join('')}
 function keep(fn){const a=document.activeElement,fid=a&&a.id,v={};for(const e of document.querySelectorAll('#left input'))if(e.id&&e.dataset.dirty)v[e.id]=e.value;fn();for(const[k,x]of Object.entries(v)){const e=$(k);if(e){e.value=x;e.dataset.dirty=1}}if(fid&&$(fid))$(fid).focus()}
 function render(){keep(render0)}
 function render0(){const l=LOG();
@@ -753,7 +759,7 @@ function render0(){const l=LOG();
   $('main').style.gridTemplateColumns='';
   const L=sorted(tab);for(const r of L.slice(0,20))simEnsure(r);let h='<div class="colh"><span>#</span><span>종목</span><span>현재가 / 5분</span><span>전일대비 / 거래량</span></div>';
   if(!S.demo&&!(S.key&&S.sec))h+='<div class="empty">설정에서 Alpaca API 키를 넣거나 데모 데이터를 켜 주세요.<br><br><button class="btn p" data-open="set">설정 열기</button></div>';
-  else if(!L.length)h+=`<div class="empty">${busy?'스캔 중…':'조건에 맞는 종목이 없습니다.<br>'+(/휴장|야간/.test(session())?'지금은 장이 열려 있지 않습니다.':'다음 갱신을 기다리거나 조건을 완화해 보세요.')}</div>`;
+  else if(!L.length)h+=`<div class="empty">${busy?'스캔 중…':/휴장|야간/.test(session())?'조건에 맞는 종목이 없습니다.<br>지금은 장이 열려 있지 않습니다.':tab==='pri'?'지금은 검토할 만한 종목이 없습니다.<br>위험 신호가 겹쳤거나 조건을 넘은 종목이 없습니다. 조건을 낮추지 말고 쉬세요.':'조건에 맞는 종목이 없습니다.<br>다음 갱신을 기다려 보세요.'}</div>`;
   else h+=L.map((r,i)=>`<button class="row${r.sym===sel?' sel':''}${newSet.has(r.sym)?' flash':''}" data-s="${esc(r.sym)}"><span class="rk${i<3?' t':''}">${i+1}</span>
     <span><span class="tk">${esc(r.sym)}${badges(r)}</span><span class="nm">${esc(r.name||'—')}</span>${newsLine(r.sym,r.start)}<span class="bar"><i style="width:${r.score}%"></i></span><span class="sm">점수 ${r.score}${r.sim?' · ':''}${simChip(r)}</span></span>
     <span class="num"><span class="big ${r.chg>=0?'up':'dn'}">${px(r.price)}</span><br><span class="sm ${r.best>=S.m5?'up':''}">5분 ${pc(r.best)}</span></span>
