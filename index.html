@@ -265,6 +265,9 @@ function session(d=new Date()){const p=etp(d),cd=calDay(p.date),m=p.h*60+p.mi;
   if(cd===null)return'휴장';if(cd===undefined&&(p.wd==='Sat'||p.wd==='Sun'))return'주말 휴장';
   const o=cd?cd.o:570,c=cd?cd.c:960,so=cd?cd.so:240,sc=cd?cd.sc:1200;
   if(m<so)return'야간';if(m<o)return'프리장';if(m<c)return'정규장';if(m<sc)return'애프터';return'야간'}
+// 한산·함정 시간대: 미 동부 06:00~08:30 프리장 (겨울 KST 20:00~22:30, 서머타임 19:00~21:30). 2년 풀: 08:00~08:30 기대값 −5.9%로 최악
+function deadWin(d=new Date()){if(session(d)!=='프리장')return false;const m=etMin(d);return m>=360&&m<510}
+function openMin(d=new Date()){const cd=calDay(etp(d).date);return cd?cd.o:570}
 const tradeDay=()=>etp(new Date(Date.now()+4*36e5)).date;
 const kst=t=>new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(t));
 const iso=ms=>new Date(ms).toISOString();
@@ -314,6 +317,7 @@ function buckets(b){const out=[];let pv=0,vv=0;for(const x of b){const t=Date.pa
 function metrics(price,b,now){const r={m5:0,prev:0,best:0,spike:0,start:null,runStart:0,low35:0,vwap:0,above:false,vwapDist:0,vwapSlope:0,vwapUp:false,vwapOver:false,priceFade:false,vwapBad:true,pmHigh:0,dayHigh:0,volToday:0,bk:[]};
   if(!b||!b.length)return r;const o930=etTime(9,30,new Date(now));let pv=0,vv=0,ph=0,dh=0,dl=Infinity,hiT=0,lq=0,ln=0;
   for(const x of b){const tp=x.vw||(x.h+x.l+x.c)/3,t=Date.parse(x.t);pv+=tp*x.v;vv+=x.v;if(x.h>dh){dh=x.h;hiT=t}if(x.l>0&&x.l<dl)dl=x.l;if(t<o930)ph=Math.max(ph,x.h);if(t>=now-30*6e4){ln++;if(x.c*x.v<1000)lq++}}
+  {let h=0,l=Infinity,dv=0,n=0;for(const x of b){if(Date.parse(x.t)<now-20*6e4)continue;n++;dv+=x.c*x.v;if(x.h>h)h=x.h;if(x.l>0&&x.l<l)l=x.l}r.rng20=l<Infinity?(h/l-1)*100:0;r.dv20=dv;r.n20=n}
   r.fromLow=dl<Infinity?(price/dl-1)*100:0;r.sinceHi=price>dh?0:hiT?Math.floor((now-hiT)/6e4):0;r.liq30=ln?lq/ln:0;
   r.volToday=vv;r.vwap=vv?pv/vv:0;r.above=r.vwap>0&&price>=r.vwap;r.vwapDist=r.vwap>0?(price/r.vwap-1)*100:0;r.pmHigh=ph;r.dayHigh=dh;
   const k=buckets(b);r.bk=k;const cur=k[k.length-1];
@@ -333,7 +337,7 @@ function metrics(price,b,now){const r={m5:0,prev:0,best:0,spike:0,start:null,run
   r.vwapOver=r.vwap>0&&r.vwapDist>(S.vwapMax||25);
   r.vwapBad=!r.above||!r.vwapUp||r.vwapOver||r.priceFade;
   {const e=etp(new Date(now)),after7=e.h*60+e.mi>=420;const hv=S.vwHard===''||S.vwHard==null||isNaN(+S.vwHard)?15:+S.vwHard;r.vwHard=after7&&r.vwapDist>hv;r.vwSoft=after7&&r.vwapDist>Math.min(10,hv)&&!r.vwHard}
-  r.chase=r.m5>25||r.fromLow>30;r.hiOld=r.sinceHi>10;r.thin=r.liq30>=0.3;
+  r.chase=r.m5>25||r.fromLow>30;r.hiOld=r.sinceHi>10;r.thin=r.liq30>=0.3;r.flat=r.sinceHi>=30&&r.rng20<3&&(r.dv20<5e4||r.n20<10);
   const st=k.filter(x=>now-x.t<=60*6e4).find(x=>(x.h/x.o-1)*100>=S.m5);if(st){r.start=st.t;r.runStart=(price/st.o-1)*100}
   const r35=k.filter(x=>now-x.t<=35*6e4);if(r35.length){const lo=Math.min(...r35.map(x=>x.l));r.low35=lo>0?(price/lo-1)*100:0}
   return r}
@@ -423,15 +427,15 @@ function scanDemo(){const now=Date.now();
 // ---------- 주기 ----------
 let rows=[],tab=ls.get('ss_tab','pri'),sel=null,seen=new Set(),newSet=new Set(),lastOk=null,err='',busy=false,next=0,alertOn=false,actx=null,wake=null;
 const CUSTOM_E={}; // 차트 터치 또는 수동 입력된 종목별 진입가/수량 유지
-function inTab(t,r){if(isSL(r.sym))return false;if(t!=='all'&&!r.watch){if(r.illiq)return false;if(S.vwapTrend&&((r.vwapBad&&!r.reclaim)||r.vwHard))return false}
+function inTab(t,r){if(isSL(r.sym))return false;if(t==='pri'&&!r.watch&&!r.held&&deadWin())return false;if(t!=='all'&&!r.watch){if(r.illiq)return false;if(S.vwapTrend&&((r.vwapBad&&!r.reclaim)||r.vwHard))return false}
   // 우선순위: 2년 검증에서 확인된 위험(저유동·유사 장면 하락 50건+)과 체결 멈춤은 뺀다. 남는 종목이 없으면 빈 화면
-  if(t==='pri'&&!r.watch){if(r.thin||r.halt)return false;simEnsure(r);if(r.sim&&r.sim.red)return false}const c=r.chg>=S.chg,m=r.best>=S.m5,v=r.vr>=S.vr||r.spike>=S.vs;if(t==='pri')return S.strict?(c&&m&&v):c;if(t==='m5')return m;if(t==='vol')return v;return true}
+  if(t==='pri'&&!r.watch){if(r.thin||r.halt||r.flat)return false;simEnsure(r);if(r.sim&&r.sim.red)return false}const c=r.chg>=S.chg,m=r.best>=S.m5,v=r.vr>=S.vr||r.spike>=S.vs;if(t==='pri')return S.strict?(c&&m&&v):c;if(t==='m5')return m;if(t==='vol')return v;return true}
 async function cycle(){if(busy)return;busy=true;err='';drawStat();
   try{const live=!S.demo&&S.key&&S.sec;if(live)await loadCal();const r=S.demo?scanDemo():live?await scanLive():null;
     if(r){const now=Date.now();for(const x of r)x.score=score(x,now);
       rows=r;lastOk=now;
       const hot=r.filter(x=>!x.late&&(inTab('pri',x)||inTab('m5',x))).map(x=>x.sym);newSet=new Set(seen.size?hot.filter(s=>!seen.has(s)):[]);
-      if(newSet.size)beep();for(const s of hot)seen.add(s);pinAlerts();if(sel&&(matchMedia('(min-width:720px)').matches||$('dsheet').classList.contains('open')))await loadChart(sel);checkLimits();await pmUpdate(r);bgL=r.slice().sort((a,b)=>(b.held-a.held)||(b.score-a.score))}}
+      if(newSet.size&&!deadWin())beep();for(const s of hot)seen.add(s);pinAlerts();if(sel&&(matchMedia('(min-width:720px)').matches||$('dsheet').classList.contains('open')))await loadChart(sel);checkLimits();await pmUpdate(r);bgL=r.slice().sort((a,b)=>(b.held-a.held)||(b.score-a.score))}}
   catch(e){err=e.message||String(e);if(/Failed to fetch|NetworkError|Load failed/i.test(err))err='네트워크 오류 — 연결 상태나 키를 확인하세요'}
   busy=false;next=Date.now()+S.iv*1000;render();if(bgL){const L=bgL;bgL=null;bgRun(L)}}
 // 뉴스·병합·SEC 조회는 화면 갱신을 막지 않도록 따로 돌림 (끝나면 다시 그림)
@@ -681,7 +685,7 @@ async function recordEntry(sym,price,qty){if(isLocked())return;const l=LOG();
     if(price<avg*0.999&&!await ask({title:'물타기 경고',body:`${esc(sym)} 평균 $${avg.toFixed(3)}보다 낮은 가격에 추가 진입하려 합니다.<br>매매일지에서 물타기 760건의 손익은 <b>−1억 786만 원</b>, 순손실 전체보다 컸습니다.`,ok:'그래도 기록',wait:10}))return;avgDownIgnored=price<avg*0.999}
   const pnl=realized(l);
   const nn=NW.m[sym],np=newsPick(nn);
-  const warn=[np&&np.neg?`⚠ 악재 뉴스 [${esc(np.tag)}] ${esc(np.h)}`:'',nn&&nn.st==='none'?'⚠ 확인된 뉴스 없음 — 재료 불명':'',rr.late?'⚠ 추격 구간입니다.':'',rr.wide?`⚠ 스프레드 ${f2(rr.spr,1)}% — 기준 ${S.maxSpread}% 초과.`:'',rr.faded?`⚠ 당일 고점 대비 ${Math.round(rr.fade)}%.`:'',
+  const warn=[deadWin()?`⚠ 한산·함정 시간대(미 동부 06:00~08:30) — 2년 자료상 이 시간 진입 기대값이 가장 나빴습니다. 특히 5분 새 +20% 넘게 뛴 종목은 승률 39%였습니다`:'',np&&np.neg?`⚠ 악재 뉴스 [${esc(np.tag)}] ${esc(np.h)}`:'',nn&&nn.st==='none'?'⚠ 확인된 뉴스 없음 — 재료 불명':'',rr.late?'⚠ 추격 구간입니다.':'',rr.wide?`⚠ 스프레드 ${f2(rr.spr,1)}% — 기준 ${S.maxSpread}% 초과.`:'',rr.faded?`⚠ 당일 고점 대비 ${Math.round(rr.fade)}%.`:'',
     (simEnsure(rr),rr.sim&&rr.sim.red)?`⚠ 비슷한 과거 장면 100개 중 ${rr.sim.h[5].D}건이 5분 뒤 −2% 이상 내림 (2년 검증: 평균 −2.1%)`:'',rr.thin?'⚠ 저유동 — 최근 30분 1분봉 30% 이상이 거래대금 1천 달러 미만 (2년 검증: 5분 평균 −3.1%)':'',
     rr.vwHard?`⚠ VWAP +${Math.round(rr.vwapDist)}% 과이격`:'',(secOf(sym)||{}).r30?'⚠ SEC 증자 서류 30일 이내':'',(rsOf(sym)||{}).d?'⚠ 최근 1년 액면병합 이력':'',newsWait(sym)>0?'⚠ 뉴스 직후 — 첫 5분봉 마감 전':'',
     bandOf(price)==='warn'?'⚠ $1~2 가격대 — 매매일지상 약한 구간':'',session()==='정규장'&&etMin()>=600&&etMin()<720?'⚠ 미 동부 10~12시 — 매매일지상 가장 약한 시간대':''].filter(Boolean).join('<br>'),
@@ -731,6 +735,7 @@ function checkLock(){const on=isLocked();$('lock').classList.toggle('open',on);i
 // 손절 이탈·60분 초과: 화면을 덮는 경고
 function showAlarm(e,kind,cur,min){const a=$('alarm');a.dataset.id=e.id;const loss=cur?(cur/e.price-1)*100:0;
   a.innerHTML=kind==='rev'?`<h2>${esc(e.sym)} ${min}분 경과 · 청산 검토</h2><p>진입 $${px(e.price)} → 현재 $${px(cur)} (${pc(loss)})${(e.hi||0)>=e.price*1.02?` · 한때 +${((e.hi/e.price-1)*100).toFixed(1)}%까지 갔다가 되밀림`:''}. 2년 분석에서 이 상태로 남은 포지션은 바로 정리하는 쪽이 끝까지 들고 가는 쪽보다 평균 0.5~1.0%p 나았습니다.</p><div class="lnk"><button class="btn p" data-aclose="${e.id}" data-px="${pxIn(cur)}">청산 기록 ($${px(cur)})</button><button class="btn" data-ahide>확인</button></div>`:kind==='stop'?`<h2>${esc(e.sym)} 손절가 이탈</h2><p>진입 $${px(e.price)} → 현재 $${px(cur)} (${pc(loss)}). 기록상 손절을 미루면 평균 손실이 −18%까지 커졌습니다. 지금 MTS에서 청산하세요.</p><div class="lnk"><button class="btn p" data-aclose="${e.id}" data-px="${pxIn(cur)}">청산 기록 ($${px(cur)})</button><button class="btn" data-ahide>확인</button></div>`
+  :kind==='preopen'?`<h2>${esc(e.sym)} 개장 전 정리</h2><p>프리장 매수 $${px(e.price)} → 현재 $${px(cur)} (${pc(loss)}). 개장 10분 전인데 손실 중입니다. 2년 자료에서 개장 직전 손실이던 종목이 개장 후 1시간 안에 매수가를 한 번이라도 회복한 경우는 4건 중 1건 정도였고, 1시간 뒤 중앙값은 −18%였습니다. 개장에 기대지 말고 지금 정리하세요.</p><div class="lnk"><button class="btn p" data-aclose="${e.id}" data-px="${pxIn(cur)}">청산 기록 ($${px(cur)})</button><button class="btn" data-ahide>확인</button></div>`
   :`<h2>${esc(e.sym)} 60분 경과</h2><p>1시간 넘게 보유한 거래는 기록상 손실 구간이었습니다(4시간 이상 −1억 3,211만 원). 수익이 아니면 정리하세요.</p><div class="lnk">${cur?`<button class="btn p" data-aclose="${e.id}" data-px="${pxIn(cur)}">청산 기록 ($${px(cur)})</button>`:''}<button class="btn" data-ahide>확인</button></div>`;
   a.classList.add('open');try{navigator.vibrate&&navigator.vibrate([400,120,400,120,400])}catch(x){}beep()}
 // 매수 후 10·15분 미결판 = 손절가와 +7% 사이. 진입가 아래이거나 +2% 갔다가 되밀리면 강조
@@ -747,7 +752,7 @@ const pxIn=p=>+p.toFixed(p<1?4:p<10?3:2);
 const ago=t=>{if(!t)return'–';const m=Math.round((Date.now()-t)/6e4);return kst(t)+' ('+(m<1?'방금':m+'분 전')+')'};
 const TABS=[['pri','우선순위'],['pm','18~20시'],['m5','5분 급등'],['vol','거래량 급증'],['all','전체 후보'],['log','기록'],['rv','복기']];
 function sorted(t){return rows.filter(r=>inTab(t,r)).sort((a,b)=>t==='m5'?(a.late-b.late)||(b.best-a.best):t==='vol'?b.vr-a.vr:b.score-a.score)}
-function badges(r){if(r.past)return'<span class="bd ba">과거 기록</span>';const vwB=r.reclaim?'<span class="bd bg">VWAP 재돌파</span>':r.above&&r.vwapUp&&!r.vwapOver&&!r.priceFade?'<span class="bd bp">VWAP↑</span>':(!r.above?'<span class="bd bl">VWAP↓</span>':(!r.vwapUp||r.priceFade?'<span class="bd bl">VWAP 꺾임</span>':(r.vwapOver&&!r.vwHard&&!r.vwSoft?`<span class="bd ba">VWAP +${Math.round(r.vwapDist)}%</span>`:'')));return[r.held?'<span class="bd bn">보유</span>':'',r.vwHard?`<span class="bd bl" title="07시(ET) 이후 VWAP ${S.vwHard===''||S.vwHard==null||isNaN(+S.vwHard)?15:+S.vwHard}% 초과 — 우선순위에서 제외. 15% 기준 2026년 검증 EV −5.9% (07~09:30 ET)">과이격 +${Math.round(r.vwapDist)}%</span>`:r.vwSoft?`<span class="bd ba" title="07시(ET) 이후 VWAP 10~15% — 2026년 검증 EV −4.2% (10% 이하 −2.9%, 07~09:30 ET 기준)">과이격 +${Math.round(r.vwapDist)}%</span>`:'',r.chase?`<span class="bd bl" title="5분봉 +25% 초과 또는 당일 저점 대비 +30% 초과">추격</span>`:'',r.hiOld?`<span class="bd ba" title="당일 고점 이후 10분 넘게 신고가 없음">고점 ${r.sinceHi}분 전</span>`:'',r.thin?`<span class="bd ba" title="최근 30분 1분봉 중 ${Math.round(r.liq30*100)}%가 거래대금 1천 달러 미만">저유동</span>`:'',newsNeg(r.sym)?'<span class="bd bl">악재 뉴스</span>':'',(w=>w?`<span class="bd ba">뉴스 대기 ~${kst(w)}</span>`:'')(newsWait(r.sym)),riskBadges(r.sym),newSet.has(r.sym)?'<span class="bd bn">NEW</span>':'',r.late?'<span class="bd bl">늦음</span>':'',r.best>=S.m5&&!r.late?'<span class="bd bf">5분↑</span>':'',(r.vr>=S.vr||r.spike>=S.vs)?'<span class="bd bv">거래량</span>':'',r.band==='warn'?'<span class="bd ba">$1~2 주의</span>':'',vwB,r.watch?'<span class="bd">관심</span>':'',r.halt?`<span class="bd bl">정지? ${Math.round(r.stale)}분</span>`:'',r.illiq?'<span class="bd">거래 적음</span>':'',r.faded?`<span class="bd ba">고점 ${Math.round(r.fade)}%</span>`:'',r.wide?`<span class="bd bl">스프레드 ${f2(r.spr,1)}%</span>`:''].join('')}
+function badges(r){if(r.past)return'<span class="bd ba">과거 기록</span>';const vwB=r.reclaim?'<span class="bd bg">VWAP 재돌파</span>':r.above&&r.vwapUp&&!r.vwapOver&&!r.priceFade?'<span class="bd bp">VWAP↑</span>':(!r.above?'<span class="bd bl">VWAP↓</span>':(!r.vwapUp||r.priceFade?'<span class="bd bl">VWAP 꺾임</span>':(r.vwapOver&&!r.vwHard&&!r.vwSoft?`<span class="bd ba">VWAP +${Math.round(r.vwapDist)}%</span>`:'')));return[r.held?'<span class="bd bn">보유</span>':'',r.vwHard?`<span class="bd bl" title="07시(ET) 이후 VWAP ${S.vwHard===''||S.vwHard==null||isNaN(+S.vwHard)?15:+S.vwHard}% 초과 — 우선순위에서 제외. 15% 기준 2026년 검증 EV −5.9% (07~09:30 ET)">과이격 +${Math.round(r.vwapDist)}%</span>`:r.vwSoft?`<span class="bd ba" title="07시(ET) 이후 VWAP 10~15% — 2026년 검증 EV −4.2% (10% 이하 −2.9%, 07~09:30 ET 기준)">과이격 +${Math.round(r.vwapDist)}%</span>`:'',r.chase?`<span class="bd bl" title="5분봉 +25% 초과 또는 당일 저점 대비 +30% 초과">추격</span>`:'',r.hiOld?`<span class="bd ba" title="당일 고점 이후 10분 넘게 신고가 없음">고점 ${r.sinceHi}분 전</span>`:'',r.flat?`<span class="bd bl" title="30분간 새 고점 없음 · 최근 20분 변동폭 ${r.rng20.toFixed(1)}% · 거래대금 $${Math.round(r.dv20/1e3)}천">멈춤</span>`:'',r.thin?`<span class="bd ba" title="최근 30분 1분봉 중 ${Math.round(r.liq30*100)}%가 거래대금 1천 달러 미만">저유동</span>`:'',newsNeg(r.sym)?'<span class="bd bl">악재 뉴스</span>':'',(w=>w?`<span class="bd ba">뉴스 대기 ~${kst(w)}</span>`:'')(newsWait(r.sym)),riskBadges(r.sym),newSet.has(r.sym)?'<span class="bd bn">NEW</span>':'',r.late?'<span class="bd bl">늦음</span>':'',r.best>=S.m5&&!r.late?'<span class="bd bf">5분↑</span>':'',(r.vr>=S.vr||r.spike>=S.vs)?'<span class="bd bv">거래량</span>':'',r.band==='warn'?'<span class="bd ba">$1~2 주의</span>':'',vwB,r.watch?'<span class="bd">관심</span>':'',r.halt?`<span class="bd bl">정지? ${Math.round(r.stale)}분</span>`:'',r.illiq?'<span class="bd">거래 적음</span>':'',r.faded?`<span class="bd ba">고점 ${Math.round(r.fade)}%</span>`:'',r.wide?`<span class="bd bl">스프레드 ${f2(r.spr,1)}%</span>`:''].join('')}
 function keep(fn){const a=document.activeElement,fid=a&&a.id,v={};for(const e of document.querySelectorAll('#left input'))if(e.id&&e.dataset.dirty)v[e.id]=e.value;fn();for(const[k,x]of Object.entries(v)){const e=$(k);if(e){e.value=x;e.dataset.dirty=1}}if(fid&&$(fid))$(fid).focus()}
 function render(){keep(render0)}
 function render0(){const l=LOG();
@@ -757,9 +762,9 @@ function render0(){const l=LOG();
   if(tab==='rv'){$('main').style.gridTemplateColumns='';$('left').innerHTML=rvHTML();drawRvDet();drawStat();return}
   if(tab==='log'){$('left').innerHTML=logHTML(l);$('det').style.display='none';$('main').style.gridTemplateColumns='minmax(0,1fr)';drawStat();return}
   $('main').style.gridTemplateColumns='';
-  const L=sorted(tab);for(const r of L.slice(0,20))simEnsure(r);let h='<div class="colh"><span>#</span><span>종목</span><span>현재가 / 5분</span><span>전일대비 / 거래량</span></div>';
+  const L=sorted(tab);for(const r of L.slice(0,20))simEnsure(r);let h=(tab==='pri'&&deadWin()&&L.length?`<div class="empty" style="padding:8px 12px">한산·함정 시간대 (~한국 ${kst(etTime(8,30))}) — 관심·보유 종목만 표시 중</div>`:'')+'<div class="colh"><span>#</span><span>종목</span><span>현재가 / 5분</span><span>전일대비 / 거래량</span></div>';
   if(!S.demo&&!(S.key&&S.sec))h+='<div class="empty">설정에서 Alpaca API 키를 넣거나 데모 데이터를 켜 주세요.<br><br><button class="btn p" data-open="set">설정 열기</button></div>';
-  else if(!L.length)h+=`<div class="empty">${busy?'스캔 중…':/휴장|야간/.test(session())?'조건에 맞는 종목이 없습니다.<br>지금은 장이 열려 있지 않습니다.':tab==='pri'?'지금은 검토할 만한 종목이 없습니다.<br>위험 신호가 겹쳤거나 조건을 넘은 종목이 없습니다. 조건을 낮추지 말고 쉬세요.':'조건에 맞는 종목이 없습니다.<br>다음 갱신을 기다려 보세요.'}</div>`;
+  else if(!L.length)h+=`<div class="empty">${busy?'스캔 중…':/휴장|야간/.test(session())?'조건에 맞는 종목이 없습니다.<br>지금은 장이 열려 있지 않습니다.':tab==='pri'&&deadWin()?`한산·함정 시간대 — 8시 뉴스 포함 최악 구간이라 쉬는 시간입니다.<br>관심·보유 종목만 표시합니다. 우선순위는 한국 ${kst(etTime(8,30))}부터 다시 열립니다.`:tab==='pri'?'지금은 검토할 만한 종목이 없습니다.<br>위험 신호가 겹쳤거나 조건을 넘은 종목이 없습니다. 조건을 낮추지 말고 쉬세요.':'조건에 맞는 종목이 없습니다.<br>다음 갱신을 기다려 보세요.'}</div>`;
   else h+=L.map((r,i)=>`<button class="row${r.sym===sel?' sel':''}${newSet.has(r.sym)?' flash':''}" data-s="${esc(r.sym)}"><span class="rk${i<3?' t':''}">${i+1}</span>
     <span><span class="tk">${esc(r.sym)}${badges(r)}</span><span class="nm">${esc(r.name||'—')}</span>${newsLine(r.sym,r.start)}<span class="bar"><i style="width:${r.score}%"></i></span><span class="sm">점수 ${r.score}${r.sim?' · ':''}${simChip(r)}</span></span>
     <span class="num"><span class="big ${r.chg>=0?'up':'dn'}">${px(r.price)}</span><br><span class="sm ${r.best>=S.m5?'up':''}">5분 ${pc(r.best)}</span></span>
@@ -768,7 +773,8 @@ function render0(){const l=LOG();
 function drawBans(l){const m=etMin(),s=session(),b=[];
   if(S.demo)b.push('<div class="ban w">데모 데이터입니다. 실제 종목이 아닙니다. 설정에서 키를 넣고 데모를 끄면 실시간으로 바뀝니다.</div>');
   else if(S.feed==='iex')b.push('<div class="ban w">무료 IEX 모드: 프리장 초반(미 동부 4~8시)은 거의 보이지 않고 거래량 배수도 부정확합니다.</div>');
-  if(s==='프리장'&&m<480)b.push('<div class="ban g">골든타임 — 프리장 초반. 매매일지상 단일 진입 성과가 가장 좋았던 시간입니다. 한 번에 들어가고 빨리 나오세요.</div>');
+  if(deadWin())b.push(`<div class="ban w">한산·함정 시간대 (~한국 ${kst(etTime(8,30))}) — 2년 자료상 최악 구간입니다. 신규 진입 없이 쉬세요.</div>`);
+  if(s==='프리장'&&m<360)b.push('<div class="ban g">골든타임 — 프리장 초반. 매매일지상 단일 진입 성과가 가장 좋았던 시간입니다. 한 번에 들어가고 빨리 나오세요.</div>');
   if(s==='정규장'&&m>=600&&m<720)b.push('<div class="ban w">주의 — 미 동부 10~12시는 매매일지상 가장 약한 시간대였습니다.</div>');
   const cd=calDay(etp().date),cc=cd?cd.c:960,sc=cd?cd.sc:1200;
   if(cd&&cd.c<960&&!/휴장/.test(s))b.push(`<div class="ban w">오늘은 조기 폐장 — 정규장이 미 동부 ${String(Math.floor(cd.c/60)).padStart(2,'0')}:${String(cd.c%60).padStart(2,'0')}에 끝납니다.</div>`);
@@ -1301,6 +1307,7 @@ function tick(){const now=Date.now();if(Object.keys(SLK).length||now-slSyncAt>5*
      if(r&&r.bk)for(const x of r.bk){if(x.t>=e.t&&x.h>hi)hi=x.h}
      if(hi>(e.hi||e.price)){e.hi=hi;ch=true}}
     for(const k of[10,15])if(m>=k&&!e['n'+k]&&r){e['n'+k]=1;ch=true;const v=rvw(e,r);if(!v)continue;if(v.hot)showAlarm(e,'rev',r.price,k);else{toast(`${e.sym} ${k}분 경과 · ±${S.stop}% 미결판 — 청산 검토`,8000);beep()}}
+    {const o=openMin(),mm=etMin(),et=new Date(e.t);if(!e.npo&&r&&r.price>0&&session()==='프리장'&&mm>=o-10&&mm<o&&session(et)==='프리장'&&etp(et).date===etp().date&&r.price<e.price){e.npo=1;ch=true;showAlarm(e,'preopen',r.price)}}
     if(m>=60&&!e.n60){e.n60=1;ch=true;showAlarm(e,'60',r?r.price:0)}
     if(r&&r.price<=e.stop&&!e.ns){e.ns=1;ch=true;showAlarm(e,'stop',r.price)}}
   if(ch)saveLog(l);if(now%5000<1000)checkLimits();if(now%60000<1000){checkLock();drawBans(l)}}
