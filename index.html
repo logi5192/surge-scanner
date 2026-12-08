@@ -160,6 +160,12 @@ button,input,select{font:inherit;color:inherit}button{cursor:pointer}
 .pmsec{padding:10px 14px 4px;font-size:14px;font-weight:700;display:flex;justify-content:space-between;align-items:center}.pmsec span{font-size:12px;color:var(--dim);font-weight:400}
 .dsub{display:block;font-size:12px;color:var(--dim);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dsub b{color:var(--acc)}
 .rvr{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:8px;align-items:center;padding:11px 14px;border:0;border-bottom:1px solid var(--line);width:100%;background:none;text-align:left}
+.rvfilter{flex-wrap:wrap}
+.rvsort{display:flex;gap:8px;padding:8px 14px}
+.rvsort select{min-width:0;flex:1;background:var(--pan);border:1px solid var(--line);border-radius:9px;padding:6px;font-size:14px}
+.rvhelp{margin:0 14px 8px;line-height:1.6}.rvhelp summary{cursor:pointer}
+.rvr.rvsettled{grid-template-columns:minmax(0,1fr) auto;gap:3px 6px}
+.rvsettled .dsub{grid-column:1/-1;white-space:normal;line-height:1.45}
 .rvr.sel{background:#1b1d23}.rvr .dsub b{color:var(--ink)}
 .rvbig{font-size:15px;margin:8px 0 4px;line-height:1.5}.rvbig b{font-size:16.5px}
 .cp{cursor:copy;border-bottom:1px dashed var(--line)}
@@ -901,7 +907,7 @@ function matChip(sym,start){const n=NW.m[sym];if(!n||n.st==='pending')return'';i
 function badges(r){if(r.past)return'<span class="bd ba">과거 기록</span>';const vwB=r.reclaim?'<span class="bd bg">VWAP 재돌파</span>':r.above&&r.vwapUp&&!r.vwapOver&&!r.priceFade?'<span class="bd bp">VWAP↑</span>':(!r.above?'<span class="bd bl">VWAP↓</span>':(!r.vwapUp||r.priceFade?'<span class="bd bl">VWAP 꺾임</span>':(r.vwapOver&&!r.vwHard&&!r.vwSoft?`<span class="bd ba">VWAP +${Math.round(r.vwapDist)}%</span>`:'')));return[r.held?'<span class="bd bn">보유</span>':'',r.vwHard?`<span class="bd bl" title="07시(ET) 이후 VWAP ${S.vwHard===''||S.vwHard==null||isNaN(+S.vwHard)?15:+S.vwHard}% 초과 — 우선순위에서 제외. 15% 기준 2026년 검증 EV −5.9% (07~09:30 ET)">과이격 +${Math.round(r.vwapDist)}%</span>`:r.vwSoft?`<span class="bd ba" title="07시(ET) 이후 VWAP 10~15% — 2026년 검증 EV −4.2% (10% 이하 −2.9%, 07~09:30 ET 기준)">과이격 +${Math.round(r.vwapDist)}%</span>`:'',r.chase?`<span class="bd bl" title="5분봉 +25% 초과 또는 당일 저점 대비 +30% 초과">추격</span>`:'',r.hiOld?`<span class="bd ba" title="당일 고점 이후 10분 넘게 신고가 없음">고점 ${r.sinceHi}분 전</span>`:'',r.flat?`<span class="bd bl" title="30분간 새 고점 없음 · 최근 20분 변동폭 ${r.rng20.toFixed(1)}% · 거래대금 $${Math.round(r.dv20/1e3)}천">멈춤</span>`:'',r.thin?`<span class="bd ba" title="최근 30분 1분봉 중 ${Math.round(r.liq30*100)}%가 거래대금 1천 달러 미만">저유동</span>`:'',newsNeg(r.sym)?'<span class="bd bl">악재 뉴스</span>':'',(w=>w?`<span class="bd ba">뉴스 대기 ~${kst(w)}</span>`:'')(newsWait(r.sym)),riskBadges(r.sym),newSet.has(r.sym)?'<span class="bd bn">NEW</span>':'',r.late?'<span class="bd bl">늦음</span>':'',r.best>=S.m5&&!r.late?'<span class="bd bf">5분↑</span>':'',(r.vr>=S.vr||r.spike>=S.vs)?'<span class="bd bv">거래량</span>':'',r.band==='warn'?'<span class="bd ba">$1~2 주의</span>':'',vwB,r.watch?'<span class="bd">관심</span>':'',r.halt?`<span class="bd bl">정지? ${Math.round(r.stale)}분</span>`:'',r.illiq?'<span class="bd">거래 적음</span>':'',r.faded?`<span class="bd ba">고점 ${Math.round(r.fade)}%</span>`:'',r.wide?`<span class="bd bl">스프레드 ${f2(r.spr,1)}%</span>`:''].join('')}
 function keep(fn){const a=document.activeElement,fid=a&&a.id,v={};for(const e of document.querySelectorAll('#left input'))if(e.id&&e.dataset.dirty)v[e.id]=e.value;fn();for(const[k,x]of Object.entries(v)){const e=$(k);if(e){if(e.hasAttribute('data-tick'))setTick(e,x);else e.value=x;e.dataset.dirty=1}}if(fid&&$(fid))$(fid).focus()}
 let ptrDown=false,renderPend=false,stepLockUntil=0,stepFlushTm=0;
-function render(force){const a=document.activeElement,inEdit=(a&&a.matches&&a.matches('#left input'))||Date.now()<stepLockUntil;
+function render(force){const a=document.activeElement,inEdit=(a&&a.matches&&a.matches('#left input, #rvBy'))||Date.now()<stepLockUntil;
   if(!force&&inEdit){renderPend=true;drawStat();return}renderPend=false;if(force&&a&&a.matches&&a.matches('#left input'))a.blur();keep(render0)}
 document.addEventListener('pointerdown',()=>{ptrDown=true},true);
 document.addEventListener('pointerup',()=>{ptrDown=false;if(renderPend&&Date.now()>=stepLockUntil)setTimeout(()=>{if(renderPend)render()},0)},true);
@@ -1239,11 +1245,78 @@ const rvMin=m=>m==null||m===''?'–':m>=60?Math.floor(m/60)+'시간 '+(m%60?m%60
 function rvIntervals(tl,sym,step,g){g=g||'P';const ts=tl.filter(x=>x[1].some(y=>y[0]===sym&&(y[4]||'P')===g)).map(x=>+x[0]),out=[];for(const t of ts){const l=out[out.length-1];if(l&&t-l[1]<=6.5*6e4)l[1]=t+(step||6e4);else out.push([t,t+(step||6e4)])}return out}
 function rvList(){if(RVSEL==='M'){return Object.entries(RVM).sort((a,b)=>b[0]<a[0]?-1:1).map(([k,a])=>{const[td,s]=k.split(':');return{key:'M|'+td+'|'+s,td,sym:s,a}})}
   if(RVSEL==='L'){const tr=(RVS.live&&RVS.live.track)||{};return Object.entries(tr).map(([s,x])=>({key:'L|'+(RVS.live.day.td||'')+'|'+s,td:RVS.live.day.td,sym:s,x})).sort((a,b)=>(b.x.min-a.x.min)||((b.x.amin||0)-(a.x.amin||0)))}
-  const d=RVS.day[RVSEL];if(!d)return[];return Object.entries(d.analysis||{}).map(([s,a])=>({key:'D|'+RVSEL+'|'+s,td:RVSEL,sym:s,a,x:a.top5})).sort((a,b)=>(((b.x||{}).min||0)-((a.x||{}).min||0))||(((b.x||{}).amin||0)-((a.x||{}).amin||0)))}
+  const d=RVS.day[RVSEL];if(!d)return[];return Object.entries(d.analysis||{}).map(([s,a])=>({key:'D|'+RVSEL+'|'+s,td:RVSEL,sym:s,a,x:a.top5,m:rvMetrics(a)}))}
+const rvFields={mins:'5위 안 누적 시간',price:'종가 ($)',change:'등락률',peak:'전일 대비 최고 상승률',drop:'고가 대비 종가',rise:'총 상승 시간',first:'최초 포착 시각',money:'거래대금',gain:'포착 후 최대 상승률',loss:'포착 후 최대 하락률',delay:'포착 후 고점까지'};
+const rvPref=ls.get('ss_rv_sort',{})||{};
+let rvBy=Object.hasOwn(rvFields,rvPref.by)?rvPref.by:'mins',rvAsc=rvPref.asc===true,rvGroup='all';
+const rvPos=v=>Number.isFinite(v)&&v>0?v:null;
+const rvPct=(p,b)=>rvPos(p)&&rvPos(b)?(p/b-1)*100:null;
+const rvPercent=v=>v==null?'–':pc(v);
+const rvPrice=v=>rvPos(v)?'$'+px(v):'–';
+const rvCache=new WeakMap();
+function rvMetrics(a){
+  if(rvCache.has(a))return rvCache.get(a);
+  const x=a.top5||{},first=rvPos(x.fi),base=rvPos(x.fp),pre=rvPos(a.sess?.pre);
+  const price=a.close?.t<a.sess?.open?null:rvPos(a.close?.p),high=rvPos(a.hi?.p);
+  const m={price,first,change:rvPct(price,a.pc),peak:rvPct(high,a.pc),drop:rvPct(price,high),
+    mins:x.min>0?x.min:rvPos(x.amin),rise:a.n===0?null:a.rise?.all??null,money:a.dv??null,
+    gain:null,loss:null,delay:null,afterClose:null};
+  if(first&&base&&pre){
+    if(a.close?.t>=first&&a.close.t>=a.sess.open&&first<a.sess.close)m.afterClose=rvPct(price,base);
+    // A bar is stamped at its start. Exclude the capture minute and earlier bars.
+    let hi=-Infinity,lo=Infinity,at;
+    for(const [offset,p] of a.ser||[]){
+      const t=pre+offset*60000;
+      if(!Number.isFinite(offset)||t<=first||t>=a.sess.end||!rvPos(p))continue;
+      if(p>hi||(p===hi&&t<at)){hi=p;at=t}
+      lo=Math.min(lo,p)
+    }
+    if(at!=null){
+      m.gain=Math.max(0,rvPct(hi,base));m.loss=Math.min(0,rvPct(lo,base));
+      m.high=hi;m.at=at;m.delay=Math.ceil((at-first)/60000)
+    }
+  }
+  rvCache.set(a,m);return m
+}
+function rvOrder(rows){
+  return rows.filter(r=>rvGroup==='all'||(rvGroup==='pass'?r.x?.min>0:r.x?.amin>0&&!r.x?.min)).sort((a,b)=>{
+    const l=a.m[rvBy],r=b.m[rvBy];
+    if(l==null||r==null)return (l==null)-(r==null);
+    return (rvAsc?l-r:r-l)||a.sym.localeCompare(b.sym)
+  })
+}
+function rvTools(rows){
+  const pass=rows.filter(r=>r.x?.min>0).length,out=rows.filter(r=>r.x?.amin>0&&!r.x?.min).length;
+  return `<div class="dchips rvfilter">${[['all','전체',rows.length],['pass','필터 통과',pass],['out','제외만',out]].map(([k,l,n])=>`<button class="dchip${rvGroup===k?' on':''}" aria-pressed="${rvGroup===k}" data-rvgroup="${k}">${l} ${n}</button>`).join('')}</div>
+  <div class="rvsort"><select id="rvBy" aria-label="정산 정렬 기준">${Object.entries(rvFields).map(([k,l])=>`<option value="${k}"${rvBy===k?' selected':''}>${l}</option>`).join('')}</select><button class="dchip" data-rvdir>${rvAsc?'↑ 오름차순':'↓ 내림차순'}</button></div>
+  <details class="rvhelp sm"><summary>정산 기준 · 한국시각 / USD</summary>한 번이라도 통과하면 통과로 분류합니다. 5위 시간은 통과 시간, 제외만인 종목은 필터 밖 시간입니다. 최초 포착은 필터 밖을 포함합니다.<br>등락률은 전일 대비 정규장 종가 기준입니다. 고가는 프리장부터 애프터까지 포함하므로 종가 이후일 수 있습니다. 총 상승 시간은 기존 8% 기준 상승 구간의 합입니다.<br>포착 다음 분부터 애프터 종료까지 저장된 분봉 종가를 비교합니다. 상승·하락이 없으면 해당 방향은 0%, 자료가 없으면 –로 표시합니다.</details>`
+}
+function rvSettledRow(it,badges){
+  const {m,x={}}=it;
+  const value={peak:rvPercent(m.peak),first:m.first?kst(m.first):'–',money:m.money==null?'–':m.money===0?'$0':'$'+vol(m.money),gain:rvPercent(m.gain),loss:rvPercent(m.loss),delay:rvMin(m.delay)}[rvBy];
+  const time=x.min>0?`5위 안 ${rvMin(x.min)} · 최고 ${x.best}위`:x.amin?`필터 밖 5위 ${rvMin(x.amin)}`:'5위 시간 –';
+  return `<button class="rvr rvsettled${it.key===RVK?' sel':''}" data-rv="${esc(it.key)}"><span class="tk">${esc(it.sym)}${badges}</span>
+    <span class="big ${m.change==null?'':m.change>=0?'up':'dn'}">${rvPercent(m.change)}</span>
+    <span class="dsub">종가 <b>${rvPrice(m.price)}</b> · 고가 ${rvPrice(it.a.hi?.p)} · 고가 대비 ${rvPercent(m.drop)}</span>
+    <span class="dsub">총 상승 ${rvMin(m.rise)} · ${time}</span>${value?`<span class="dsub">${rvFields[rvBy]} <b>${value}</b></span>`:''}</button>`
+}
+function rvAfter(a){
+  const m=rvMetrics(a);
+  return `<div class="box"><div class="box-hd"><h4>최초 포착 이후</h4><span class="sm">필터 밖 포함</span></div>
+    <div class="grid">${[['최대 상승률',rvPercent(m.gain)],['최대 하락률',rvPercent(m.loss)],['최고 분봉 종가',rvPrice(m.high)],['고점까지 (분봉 시각)',m.at?`${rvMin(m.delay)} · ${kst(m.at)}`:'–'],['포착가 대비 정규장 종가',rvPercent(m.afterClose)]].map(([l,v])=>`<div class="kv"><span>${l}</span><b>${v}</b></div>`).join('')}</div>
+    <div class="sm" style="margin-top:8px">포착 다음 분부터 애프터 종료까지 저장된 분봉 종가 기준 · 실제 매매 수익률과 다를 수 있습니다.${m.at?'':' 포착가 또는 이후 분봉 자료가 부족합니다.'}</div></div>`
+}
+function rvUpdate(){
+  ls.set('ss_rv_sort',{by:rvBy,asc:rvAsc});
+  if(RVK&&!rvOrder(rvList()).some(r=>r.key===RVK))RVK=null;
+  render(true)
+}
+document.addEventListener('change',e=>{if(e.target.id==='rvBy'){rvBy=e.target.value;e.target.blur();rvUpdate()}});
 function rvRow(it){const a=it.a,x=it.x||{},on=it.key===RVK;
   const br=a?a.breaks||[]:[],rec=br.filter(b=>b.rt!=null).length,chg=a&&a.close&&a.pc?(a.close.p/a.pc-1)*100:x.chg;
   const brB=a?(br.length?`<span class="bd ${rec?'bg':'bl'}">−8% 이탈 ${br.length} · 회복 ${rec}</span>`:'<span class="bd bf">−8% 이탈 없음</span>'):(x.dd!=null&&x.dd<=-8?`<span class="bd bl">고점 ${x.dd}%</span>`:x.dd!=null?`<span class="bd">고점 ${x.dd}%</span>`:'');
   const P=x.min>0,grpB=it.key[0]==='M'?'':P?'<span class="bd bp">필터 통과</span>':x.fi?`<span class="bd ba">필터 제외${x.why?' · '+esc(x.why):''}</span>`:'';
+  if(it.m)return rvSettledRow(it,grpB+brB);
   const sub=a?`총 상승 <b>${rvMin(a.rise.all)}</b>${P?` · 5위 안 ${rvMin(x.min)} · 최고 ${x.best}위`:x.amin?` · 필터 밖 5위 ${rvMin(x.amin)}`:''}${a.part?' · <span class="amb">진행 중 데이터</span>':''}`:P?`5위 안 <b>${rvMin(x.min)}</b> · 최고 ${x.best}위 · 처음 ${kst(x.fi)}${x.inNow?' · <span class="up">지금 5위 안</span>':''}`:`필터 밖 5위 <b>${rvMin(x.amin)}</b> · 처음 ${kst(x.fi)}${x.aNow?' · <span class="amb">지금 필터 밖 5위</span>':''}`;
   return`<button class="rvr${on?' sel':''}" data-rv="${esc(it.key)}"><span><span class="tk">${esc(it.sym)}${grpB}${brB}${it.key[0]==='M'?`<span class="bd">${esc(it.td.slice(5))}</span>`:''}${a&&a.demo?'<span class="bd ba">데모</span>':''}</span><span class="dsub">${sub}</span></span>
    <span class="num"><span class="big ${chg>=0?'up':'dn'}">${chg!=null&&isFinite(chg)?pc(chg):'–'}</span><br><span class="sm">${a&&a.hi?'고가 '+px(a.hi.p):x.px?'현재 '+px(x.px):''}</span></span></button>`}
@@ -1290,7 +1363,9 @@ function rvHTML(){
     h+=last?`<div class="lg" style="padding-top:0"><div class="lgc">${LP.length?LP.map(lr).join(''):'<div class="sm">필터를 통과한 종목이 없습니다.</div>'}${LA.length?`<div class="sm" style="margin:8px 0 2px">필터 밖 상위 (VWAP 조건 때문에 우선순위 탭에선 안 보임)</div>${LA.map(lr).join('')}`:''}</div></div>`:'';
     h+=`<div class="pmsec">오늘 5위 안에 들었던 종목 <span>필터 통과 → 필터 제외 순 · 고점 대비는 실시간 근사</span></div>`}
   else{const di=RVS.days.find(x=>x.td===RVSEL);h+=di&&di.st==='rebuilt'?`<div class="pmsec">${esc(RVSEL)} 재구성 <span>1분봉으로 다시 계산 · 스프레드 감점 없음 · 실제 화면 순위와 일부 다를 수 있음</span></div>`:`<div class="pmsec">${esc(RVSEL)} 상위 5위 종목 정산 <span>1분봉 종가 기준</span></div>`}
-  h+=it.length?it.map(rvRow).join(''):`<div class="empty">${RVSEL==='L'?(D.holiday?'오늘은 미국 휴장일입니다.':'아직 5위 안에 든 종목이 없습니다. 프리장 시작(한국 18시, 서머타임 17시)부터 1분마다 기록합니다.'):'이 날 기록이 없습니다.'}</div>`;
+  const shown=RVSEL==='L'?it:rvOrder(it);
+  if(RVSEL!=='L'&&it.length)h+=rvTools(it);
+  h+=shown.length?shown.map(rvRow).join(''):it.length?'<div class="empty">이 조건에 맞는 종목이 없습니다.</div>':`<div class="empty">${RVSEL==='L'?(D.holiday?'오늘은 미국 휴장일입니다.':'아직 5위 안에 든 종목이 없습니다. 프리장 시작(한국 18시, 서머타임 17시)부터 1분마다 기록합니다.'):'이 날 기록이 없습니다.'}</div>`;
   return h}
 function rvFind(key){if(!key)return null;const[k,td,s]=key.split('|');
   if(k==='M')return{k,td,sym:s,a:RVM[td+':'+s]};
@@ -1317,15 +1392,16 @@ function rvChart(a,iv,ivA){const S0=a.sess,W=640,Hh=250,pl=6,pr=50,pt=16,pb=24,s
   <div class="rvleg"><span><i style="background:#1fc47a"></i>상승 구간</span><span><i style="background:#f0475a;border-radius:50%"></i>고점 −8% 이탈</span><span><i style="background:#1fc47a;border-radius:50%"></i>고점 회복</span><span><i style="background:#ff8a1f"></i>5위 안(필터 통과)</span><span><i style="background:#6b6f7a"></i>필터 밖 5위</span><span><i style="background:#8fb8ff"></i>뉴스</span></div>`}
 function rvDetHTML(f,inSheet){const a=f.a,x=f.x,sym=f.sym;
   let h=`<div class="dhdr"><div class="dhdr-l"><h2><span class="cp" data-cp="${esc(sym)}">${esc(sym)}</span> <span class="bd">${esc(f.td)}</span>${f.k==='M'?'<span class="bd">직접 분석</span>':f.k==='D'?(a&&a.rb?'<span class="bd ba">재구성</span>':'<span class="bd bp">서버 정산</span>'):'<span class="bd bn">오늘 실시간</span>'}</h2></div>${inSheet?'<button class="dclose" data-dclose>닫기</button>':''}</div>`;
-  if(x)h+=`<div class="grid"><div class="kv"><span>필터 통과 5위 안 시간</span><b>${rvMin(x.min)}</b>${x.min?` <span class="sm">최고 ${x.best}위 · ${x.n}회</span>`:''}</div><div class="kv"><span>필터 밖 5위 시간</span><b>${rvMin(x.amin||0)}</b>${x.why?` <span class="sm">${esc(x.why)}</span>`:''}</div><div class="kv"><span>처음 5위 진입</span><b>${kst(x.fi)}</b> <span class="sm">${px(x.fp)} (${pc(x.fc)})</span></div><div class="kv"><span>${f.live?'현재 · 고점 대비':'마지막 5위'}</span><b>${f.live&&x.px?px(x.px)+' · '+(x.dd!=null?x.dd+'%':'–'):kst(x.last||x.fi)}</b></div></div>`;
+  if(x)h+=`<div class="grid"><div class="kv"><span>필터 통과 5위 안 시간</span><b>${rvMin(x.min)}</b>${x.min?` <span class="sm">최고 ${x.best}위 · ${x.n}회</span>`:''}</div><div class="kv"><span>필터 밖 5위 시간</span><b>${rvMin(x.amin||0)}</b>${x.why?` <span class="sm">${esc(x.why)}</span>`:''}</div><div class="kv"><span>최초 포착 · 필터 밖 포함</span><b>${rvPos(x.fi)?kst(x.fi):"–"}</b> <span class="sm">${rvPrice(x.fp)} (${rvPercent(x.fc)})</span></div><div class="kv"><span>${f.live?'현재 · 고점 대비':'마지막 5위'}</span><b>${f.live&&x.px?px(x.px)+' · '+(x.dd!=null?x.dd+'%':'–'):(x.last||x.alast||x.fi?kst(Math.max(x.last||0,x.alast||0,x.fi||0)):"–")}</b></div></div>`;
   if(!a){h+=`<div class="box"><div class="sm">1분봉 정산은 애프터 종료 10분 뒤(한국 10:10, 서머타임 09:10)에 서버가 자동으로 합니다.${f.live?' 지금까지의 분봉으로 바로 보려면 아래 버튼을 누르세요.':''}</div>${f.live?`<div class="lnk"><button class="btn p" data-rvnow="${esc(f.td)}|${esc(sym)}">지금까지 분봉으로 분석</button></div>`:''}</div>`;return h}
-  const chg=a.close&&a.pc?(a.close.p/a.pc-1)*100:null,fromHi=a.close&&a.hi?(a.close.p/a.hi.p-1)*100:null;
-  h+=`<div class="grid"><div class="kv"><span>전일 종가 → 종가</span><b>${px(a.pc)} → ${a.close?px(a.close.p):'–'}</b> <span class="${chg>=0?'up':'dn'} sm">${chg!=null?pc(chg):''}</span></div>
+  const closePrice=f.k==='D'?rvMetrics(a).price:a.close?.p,chg=rvPct(closePrice,a.pc),fromHi=rvPct(closePrice,a.hi?.p);
+  h+=`<div class="grid"><div class="kv"><span>전일 종가 → 종가</span><b>${px(a.pc)} → ${closePrice?px(closePrice):'–'}</b> <span class="${chg>=0?'up':'dn'} sm">${chg!=null?pc(chg):''}</span></div>
     <div class="kv"><span>당일 고가 (한국시각)</span><b>${a.hi?px(a.hi.p):'–'}</b> <span class="sm">${a.hi?kst(a.hi.t):''}${fromHi!=null?' · 종가는 고가 대비 '+pc(fromHi):''}</span></div>
     <div class="kv"><span>프리장 시작 갭</span><b class="${(a.gap||0)>=0?'up':'dn'}">${a.gap!=null?pc(a.gap):'–'}</b>${a.ahPrev?` <span class="sm">전일 시간외 ${pc(a.ahPrev.pct)}</span>`:''}</div>
     <div class="kv"><span>거래대금 (04~20시)</span><b>$${vol(a.dv)}</b> <span class="sm">${vol(a.vol)}주</span></div></div>`;
-  const r=a.rise;h+=`<div class="box"><div class="box-hd"><h4>총 상승 시간 ${rvMin(r.all)}</h4><span class="sm">고점 대비 −8% 이탈 전까지를 한 구간으로</span></div>
+  const r=a.rise||{};h+=`<div class="box"><div class="box-hd"><h4>총 상승 시간 ${rvMin(r.all)}</h4><span class="sm">고점 대비 −8% 이탈 전까지를 한 구간으로</span></div>
     <div class="sm">${[['ah0','전일 시간외'],['pre','프리장'],['reg','정규장'],['post','애프터']].filter(([k])=>r[k]).map(([k,l])=>`${l} <b>${rvMin(r[k])}</b>`).join(' · ')||'8% 이상 이어진 상승 구간 없음'}${a.part?' · <span class="amb">장 진행 중 — 아직 확정 아님</span>':''}</div></div>`;
+  if(f.k==='D')h+=rvAfter(a);
   h+=rvChart(a,f.tl?rvIntervals(f.tl,sym):null,f.tl?rvIntervals(f.tl,sym,0,'A'):null);
   const legs=(a.legs||[]);h+=`<div class="box"><h4>구간별 움직임</h4>${legs.length?legs.map(l=>`<div class="lgr"><div><b class="${l.up?'up':'dn'}">${l.up?'상승':'하락'} ${pc(l.pct)}</b> <span class="sm">${kst(l.s)}~${kst(l.e)} · ${rvMin(l.min)}${l.done?'':a.part?' · 진행 중':' · 마감까지 이어짐'}</span></div><div class="sm">${px(l.p0)} → ${px(l.p1)}</div></div>`).join(''):'<div class="sm">8% 이상 움직인 구간이 없습니다.</div>'}</div>`;
   const br=a.breaks||[];h+=`<div class="box"><div class="box-hd"><h4>고점 대비 −8% 이탈</h4><span class="sm">1분봉 종가 기준</span></div>${br.length?br.map(b=>`<div class="nwi"><b>${kst(b.pt)} 고점 ${px(b.pp)}</b> → <b class="dn">${kst(b.bt)} 이탈 ${px(b.bp)}</b> <span class="sm">(${RV_SES[b.ses]||''})</span>
@@ -1352,6 +1428,9 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-t]')
   const cp=e.target.closest('[data-cp]');if(cp){copyTk(cp.dataset.cp);return}
   if(e.target.closest('[data-dclose]')){closeSheet();return}
   if(e.target.closest('[data-open]')){openSet();return}
+  const group=e.target.closest('[data-rvgroup]');
+  if(group){rvGroup=group.dataset.rvgroup;rvUpdate();return}
+  if(e.target.closest('[data-rvdir]')){rvAsc=!rvAsc;rvUpdate();return}
   const rvr=e.target.closest('[data-rv]');if(rvr){RVK=rvr.dataset.rv;copyTk(RVK.split('|')[2]);render(true);if(!matchMedia('(min-width:720px)').matches){$('dsheet').classList.add('open');$('dsheet').firstElementChild.scrollTop=0;drawRvDet()}return}
   const rvd=e.target.closest('[data-rvday]');if(rvd){RVSEL=rvd.dataset.rvday;RVK=null;render(true);return}
   if(e.target.closest('[data-rvgo]')){const td=$('rvD').value,q=$('rvQ').value.toUpperCase().split(/[\s,]+/).filter(x=>/^[A-Z.]{1,6}$/.test(x));if(!/^\d{4}-\d{2}-\d{2}$/.test(td)){toast('날짜를 확인하세요');return}await rvAnalyze(td,q);return}
