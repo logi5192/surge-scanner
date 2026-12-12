@@ -256,9 +256,8 @@ body.locked .top,body.locked #bans,body.locked #tmr,body.locked #main,body.locke
 </div>
 
 <div class="sheet" id="sheet"><div>
-  <h3>핵심 잠금 규칙 (하루 3종목 매도 완료 시 닫힘 · 아침 8시 해제)</h3>
-  <div class="f"><label>하루 성공 종료 (익절 횟수)<small>이 횟수만큼 수익 청산하면 아침 8시까지 안 열립니다</small></label><select id="s_maxWins"><option value="0">끄기 · 종목 수로만 종료 (현재)</option><option value="1">1회 성공 시 즉시 닫힘</option><option value="2">2회 성공 시 즉시 닫힘</option></select></div>
-  <div class="f"><label>하루 최대 종목 수<small>매수 후 매도가 완료되면 1건 · 동일 종목 재진입 0회 · 다 채우면 즉시 닫힘</small></label><select id="s_maxTrades"><option value="1">1종목</option><option value="2">2종목</option><option value="3">3종목 (현재)</option></select></div>
+  <h3>핵심 잠금 규칙 (하루 1회 진입 · 청산하면 애프터장 종료까지 닫힘)</h3>
+  <div class="f"><label>하루 최대 진입<small>수익이든 손실이든 청산을 기록하면 즉시 닫힘 · 애프터장 종료(미 동부 20:00, 한국 겨울 10:00 / 서머타임 09:00)에 자동 해제 · 바꿀 수 없음</small></label><select id="s_maxTrades" disabled><option value="1">1회 (고정)</option></select></div>
   <div class="f"><label>1패 즉시 종료<small>손실 청산이 1회 나오면 즉시 닫힘</small></label><select id="s_oneLoss"><option value="1">예 (강력 추천)</option><option value="0">아니오</option></select></div>
   <div class="f"><label>하루 수익 목표 (원금 대비 %)<small>도달 시 횟수와 무관하게 즉시 닫힘 (0이면 횟수만 적용)</small></label><input id="s_dayTarget" type="number" step="0.5" inputmode="decimal"></div>
   <div class="f"><label>하루 손실 한도 (원금 대비 %)<small>실현 손실 도달 시 즉시 닫힘</small></label><input id="s_dayLoss" type="number" step="0.5" inputmode="decimal"></div>
@@ -319,13 +318,14 @@ body.locked .top,body.locked #bans,body.locked #tmr,body.locked #main,body.locke
   <p id="lockP">지금 멈추고 닫는 것이 오늘의 가장 완벽한 승리입니다.</p>
   <div class="lsum">
     <div id="lockSum">오늘 기록 확인 중…</div>
-    <div class="lcd" id="lockCd">아침 8시에 자동 해제</div>
+    <div class="lcd" id="lockCd">애프터장 종료 시 자동 해제</div>
     <div class="lno" id="lockUntilTxt">해제 버튼이 없습니다. 증권사 앱(MTS)도 지금 닫고 휴식하세요.</div>
+    <div class="lcd" id="vpnCd" style="display:none;color:#ffd27a;margin-top:8px"></div>
   </div>
   <div class="motto"><b>매매 전·중 경고 원칙</b><ul><li>손절 후 상승은 <b>놓친 기회</b>다.</li><li>손절을 미룬 뒤의 폭락은 <b>내 자산의 손실</b>이다.</li><li>오늘의 목표는 수익이 아니라 <b>검증한 규칙을 지키는 것</b>이다.</li></ul></div>
   <div class="lockpos" id="lockPos"></div>
   <div class="lnk">
-    <a class="btn p" id="vpnLockBtn" href="#" style="display:none">🔒 트레이드 잠금 VPN 즉시 실행</a>
+    <a class="btn p" id="vpnLockBtn" href="#" style="display:none;font-size:17px;padding:14px 18px">🔒 TradeLock VPN 잠금 실행</a>
     <button class="btn" data-csv>오늘 기록 CSV 저장</button>
     <button class="btn r" id="demoReset" style="display:none">데모 테스트 초기화</button>
   </div>
@@ -343,13 +343,14 @@ const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.par
   set(k,v){const s=JSON.stringify(v);try{localStorage.setItem(k,s);return true}catch(e){}
     for(const c of LS_CACHE){if(c===k)continue;try{localStorage.removeItem(c)}catch(e){}try{localStorage.setItem(k,s);return true}catch(e){}}
     setTimeout(()=>{try{toast(['ss_logs','ss_lock','ss_lockWhy','ss_set'].includes(k)?'저장 공간이 부족해 매매 기록을 저장하지 못했습니다. 기록 탭에서 CSV를 내려받아 두세요.':'저장 공간이 부족해 일부 캐시를 저장하지 못했습니다.',8000)}catch(e){}},0);return false}};
-const DEF={pmin:0.5,pmax:15,chg:20,cand:8,minDv:200000,m5:5,vr:2,vs:3,strict:0,vwapTrend:1,vwapMax:25,vwHard:15,iv:20,full:90,watch:'',cap:10000,risk:1,stop:15,oneLoss:0,maxpos:20,maxTrades:3,maxWins:0,fixAmt:0,simpleMode:1,vpnLink:1,dayTarget:0,dayLoss:0,maxSpread:2,pmFrom:'18:00',pmTo:'20:00',pmAuto:1,pmChg:20,pmVol:1000000,pmVolPre:300000,pmDv:500000,key:'',sec:'',feed:'sip',acct:'paper',demo:1,rvUrl:'',rvTok:''};
+const DEF={pmin:0.5,pmax:15,chg:20,cand:8,minDv:200000,m5:5,vr:2,vs:3,strict:0,vwapTrend:1,vwapMax:25,vwHard:15,iv:20,full:90,watch:'',cap:10000,risk:1,stop:15,oneLoss:0,maxpos:20,maxTrades:1,maxWins:0,fixAmt:0,simpleMode:1,vpnLink:1,dayTarget:0,dayLoss:0,maxSpread:2,pmFrom:'18:00',pmTo:'20:00',pmAuto:1,pmChg:20,pmVol:1000000,pmVolPre:300000,pmDv:500000,key:'',sec:'',feed:'sip',acct:'paper',demo:1,rvUrl:'',rvTok:''};
 const S=Object.assign({},DEF,ls.get('ss_set',{}));
 if(!S.r3){if(+S.stop<15)S.stop=15;if(S.oneLoss==null)S.oneLoss=1;S.r2=S.r3=1;ls.set('ss_set',S)}
 if(!S.r4){if(+S.maxTrades>2)S.maxTrades=2;if(S.maxWins==null)S.maxWins=1;if(S.simpleMode==null)S.simpleMode=1;if(S.fixAmt==null)S.fixAmt=0;if(+S.dayTarget>=5)S.dayTarget=1;S.oneLoss=1;S.r4=1;ls.set('ss_set',S)} // 단순화·완전잠금 개정: 하루 1~2종목, 1~2회 성공·1패 즉시 종료
 if(S.vpnLink==null){S.vpnLink=1;ls.set('ss_set',S)}
 if(!S.r5){S.maxTrades=3;S.maxWins=0;S.dayTarget=0;S.oneLoss=0;S.dayLoss=0;S.r5=1;ls.set('ss_set',S)} // 12/9 개정: 손익과 무관하게 하루 3종목(매도 완료 기준) 거래 후 잠금 · 아침 8시 해제
-if(S.maxTrades>3)S.maxTrades=3;if(S.maxTrades<1)S.maxTrades=1;if(S.maxWins>S.maxTrades)S.maxWins=S.maxTrades;if(!(S.maxWins>=0))S.maxWins=0;
+if(!S.r6){S.maxTrades=1;S.maxWins=0;S.dayTarget=0;S.oneLoss=0;S.dayLoss=0;S.r6=1;ls.set('ss_set',S)} // 12/13 개정: 하루 1회 진입 · 청산하면 수익·손실 무관 종료 · 애프터장 종료 시 해제
+S.maxTrades=1;S.maxWins=0; // 규칙 고정: 설정·저장값과 무관하게 하루 1회
 const DATA='https://data.alpaca.markets';
 const NUMK=['pmin','pmax','chg','cand','minDv','m5','vr','vs','strict','vwapTrend','vwapMax','vwHard','iv','full','cap','risk','stop','oneLoss','maxpos','maxTrades','maxWins','fixAmt','simpleMode','vpnLink','dayTarget','dayLoss','maxSpread','pmChg','pmVol','pmVolPre','pmDv','demo','pmAuto'];
 
@@ -375,10 +376,14 @@ function openMin(d=new Date()){const cd=calDay(etp(d).date);return cd?cd.o:570}
 const tradeDay=()=>new Date(Date.now()+36e5).toISOString().slice(0,10); // 한국시간 아침 8시에 새 거래일 시작 (KST−8h의 날짜)
 function dayView(t=Date.now()){const h=new Date(t+9*36e5).getUTCHours();return h>=8&&h<18} // 한국시간 08:00~18:00
 const simpleNow=()=>!!S.simpleMode&&!dayView();
+// 잠금 해제: 그 미국 거래일의 애프터장 종료(20:00 ET, 조기 폐장 반영 · 겨울 KST 10:00 / 서머타임 09:00). 이미 지났거나 휴장일이면 다음 거래일 프리장 시작
+function afterEnd(t=Date.now()){const d=new Date(t),p=etp(d);
+  if(isTD(p.date)){const cd=calDay(p.date),sc=cd?cd.sc:1200,u=etAt(p.date,Math.floor(sc/60),sc%60);if(u>t)return u}
+  const nd=nextTD(p.date),cd=calDay(nd),so=cd?cd.so:240;return etAt(nd,Math.floor(so/60),so%60)}
 function next8(t=Date.now()){const day=Math.floor((t+9*36e5)/864e5);let u=day*864e5-36e5;if(u<=t)u+=864e5;return u} // 다음 한국시간 08:00
 // 진입 가능 시간: 프리장 시작 후 90분 · 정규장 개장 후 90분 (미 동부 기준이라 서머타임에 자동으로 1시간 당겨짐)
 function tradeWins(d=new Date()){const cd=calDay(etp(d).date),so=cd?cd.so:240,o=cd?cd.o:570;return[[so,so+90],[o,o+90]]}
-function canEnter(d=new Date()){const ss=session(d);if(ss!=='프리장'&&ss!=='정규장')return false;const m=etMin(d);return tradeWins(d).some(([a,b])=>m>=a&&m<b)}
+function canEnter(d=new Date()){if(S.demo)return true;const ss=session(d);if(ss!=='프리장'&&ss!=='정규장')return false;const m=etMin(d);return tradeWins(d).some(([a,b])=>m>=a&&m<b)}
 function winText(d=new Date()){const f=m=>kst(etTime(Math.floor(m/60),m%60,d)),[[a,b],[c,e]]=tradeWins(d);return`프리장 ${f(a)}~${f(b)} · 정규장 ${f(c)}~${f(e)}`}
 const kst=t=>new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(t));
 const iso=ms=>new Date(ms).toISOString();
@@ -424,7 +429,7 @@ async function universe(){if(UNIV)return UNIV;const day=etp().date,c=ls.get('ss_
 
 // ---------- 지표 ----------
 function buckets(b){const out=[];let pv=0,vv=0;for(const x of b){const t=Date.parse(x.t),k=t-t%3e5;const tp=x.vw||(x.h+x.l+x.c)/3;pv+=tp*x.v;vv+=x.v;let o=out[out.length-1];
-  if(!o||o.t!==k){o={t:k,o:x.o,h:x.h,l:x.l,c:x.c,v:x.v};out.push(o)}else{o.h=Math.max(o.h,x.h);o.l=Math.min(o.l,x.l);o.c=x.c;o.v+=x.v}o.vw=vv?pv/vv:x.c}return out}
+  if(!o||o.t!==k){o={t:k,o:x.o,h:x.h,l:x.l,c:x.c,v:x.v,dv:tp*x.v};out.push(o)}else{o.h=Math.max(o.h,x.h);o.l=Math.min(o.l,x.l);o.c=x.c;o.v+=x.v;o.dv+=tp*x.v}o.vw=vv?pv/vv:x.c}return out}
 function metrics(price,b,now){const r={m5:0,prev:0,best:0,spike:0,start:null,runStart:0,low35:0,vwap:0,above:false,vwapDist:0,vwapSlope:0,vwapUp:false,vwapOver:false,priceFade:false,vwapBad:true,pmHigh:0,dayHigh:0,volToday:0,bk:[]};
   if(!b||!b.length)return r;const o930=etTime(9,30,new Date(now));let pv=0,vv=0,ph=0,dh=0,dl=Infinity,hiT=0,lq=0,ln=0;
   for(const x of b){const tp=x.vw||(x.h+x.l+x.c)/3,t=Date.parse(x.t);pv+=tp*x.v;vv+=x.v;if(x.h>dh){dh=x.h;hiT=t}if(x.l>0&&x.l<dl)dl=x.l;if(t<o930)ph=Math.max(ph,x.h);if(t>=now-30*6e4){ln++;if(x.c*x.v<1000)lq++}}
@@ -452,6 +457,19 @@ function metrics(price,b,now){const r={m5:0,prev:0,best:0,spike:0,start:null,run
   const st=k.filter(x=>now-x.t<=60*6e4).find(x=>(x.h/x.o-1)*100>=S.m5);if(st){r.start=st.t;r.runStart=(price/st.o-1)*100}
   const r35=k.filter(x=>now-x.t<=35*6e4);if(r35.length){const lo=Math.min(...r35.map(x=>x.l));r.low35=lo>0?(price/lo-1)*100:0}
   return r}
+// 진입 전 5개 점검 (알림·전용 슬롯 없음, 펼침 화면 점검표 전용)
+// 12/12 백테스트(2년 풀): 5개를 모두 통과해도 기대값은 음수. 프리장에서만 '덜 나쁨'이 두 기간 재현 — 조건 1(5분 +10% 이하) 효과가 가장 큼
+function pass5Of(r){const k=r.bk||[],now=Date.now(),cur=k[k.length-1],pr=k.length>=2?k[k.length-2]:null;
+  const last=cur&&now-cur.t>=3e5?cur:pr,d5=last?(last.dv||0):0,dv=r.dv||0,pre=session()==='프리장'; // 5분 거래대금 = 마지막으로 완성된 5분봉 (진행 중 봉은 매번 0부터 쌓여 깜빡임)
+  const K=n=>n>=1e6?(n/1e6).toFixed(2)+'M':Math.round(n/1e3)+'K';
+  const c3=pre?(d5>=2e5&&d5<=1e6&&dv>=1.35e6):(d5>=2e5&&dv>=1.35e6);
+  const n=NW.m[r.sym],sec=secOf(r.sym),neg=newsNeg(r.sym)||!!(sec&&sec.r30),known=!!(n&&n.st&&n.st!=='pending')&&sec!==undefined;
+  const c=[{ok:r.best>0&&r.best<=10,t:'5분 '+pc(r.best)},
+    {ok:!!r.above&&r.vwapDist>=0&&r.vwapDist<=5,t:r.above?'VWAP '+pc(r.vwapDist):'VWAP 아래'},
+    {ok:c3,t:`5분 $${K(d5)} · 누적 $${K(dv)}`},
+    {ok:r.spr==null?null:r.spr<=2,t:r.spr==null?'스프레드 –':`스프레드 ${f2(r.spr,1)}%`},
+    {ok:neg?false:known?true:null,t:neg?'악재·증자 감지':known?'악재·증자 미감지 (1초 확인)':'악재·증자 확인 중'}];
+  return{c,n:c.filter(x=>x.ok===true).length,all:c.every(x=>x.ok===true)}}
 function bandOf(p){if((p>=0.5&&p<1)||(p>=2&&p<5))return'good';if(p>=1&&p<2)return'warn';return''}
 const OPEN=()=>['프리장','정규장','애프터'].includes(session());
 function flags(r,now){r.stale=r.lt?(now-r.lt)/6e4:0;r.illiq=(r.dv||0)<S.minDv;r.halt=S.feed!=='iex'&&OPEN()&&r.stale>=3&&!r.illiq;r.wide=r.spr!=null&&r.spr>S.maxSpread;r.fade=r.dayHigh>0?(r.price/r.dayHigh-1)*100:0;r.faded=r.fade<=-15}
@@ -547,7 +565,7 @@ async function cycle(){if(busy)return;if(isLocked()&&!LOG().e.some(x=>x.open))re
     if(r){const now=Date.now();for(const x of r)x.score=score(x,now);
       rows=r;lastOk=now;
       const hot=r.filter(x=>!x.late&&(inTab('pri',x)||inTab('m5',x))).map(x=>x.sym);newSet=new Set(seen.size?hot.filter(s=>!seen.has(s)):[]);
-      if(newSet.size&&!deadWin())beep();for(const s of hot)seen.add(s);pinAlerts();if(sel&&(matchMedia('(min-width:720px)').matches||$('dsheet').classList.contains('open')))await loadChart(sel);checkLimits();await pmUpdate(r);bgL=r.slice().sort((a,b)=>(b.held-a.held)||(b.score-a.score))}}
+      for(const s of hot)seen.add(s);/* 새 후보 알림음 없음 (12/13: '기회가 없으면 매매하지 않는다' — 진입을 부추기는 소리 제거, NEW 표시만 유지) */pinAlerts();if(sel&&(matchMedia('(min-width:720px)').matches||$('dsheet').classList.contains('open')))await loadChart(sel);checkLimits();await pmUpdate(r);bgL=r.slice().sort((a,b)=>(b.held-a.held)||(b.score-a.score))}}
   catch(e){err=e.message||String(e);if(/Failed to fetch|NetworkError|Load failed/i.test(err))err='네트워크 오류 — 연결 상태나 키를 확인하세요'}
   busy=false;next=Date.now()+S.iv*1000;render();if(bgL){const L=bgL;bgL=null;bgRun(L)}}
 // 뉴스·병합·SEC 조회는 화면 갱신을 막지 않도록 따로 돌림 (끝나면 다시 그림)
@@ -601,7 +619,7 @@ async function pmUpdate(list){const now=Date.now(),key=pmKey(now),[ws,we]=pmWin(
     changed=true}
   if(ph==='live')rec.live=true;
   if(changed)PMsave(key,rec);
-  for(const it of alerts){if(soldHide(it.sym))continue;toast(`18~20시 급등: ${it.sym} ${pc(it.chg0)} · ${vol(it.vol0)}주`,7000);beep()}
+  for(const it of alerts){if(soldHide(it.sym))continue;toast(`18~20시 급등: ${it.sym} ${pc(it.chg0)} · ${vol(it.vol0)}주`,7000)}/* 소리 없음 (12/13) */
 }
 let PMKEY_SHOWN=null;const key0=()=>PMKEY_SHOWN;
 function pmRow(it,i,live){const r=rows.find(x=>x.sym===it.sym),cur=r?r.price:it.last,rp=v=>it.p0?pc((v/it.p0-1)*100):'–';
@@ -775,7 +793,7 @@ function LOG(){const d=tradeDay(),a=ALL(),e=(a[d]||[]).slice();for(const k of Ob
 const saveLog=l=>{const a=ALL();a[l.day]=l.e.filter(x=>!x._d);for(const x of l.e){if(!x._d||!a[x._d])continue;const i=a[x._d].findIndex(y=>y.id===x.id);if(i>=0)a[x._d][i]=x}ls.set('ss_logs',a)};
 const nT=l=>l.e.filter(x=>!x._d&&!x.open).length; // 매도 완료 건수 = 오늘 거래 종목 수 // 오늘 진입 건수 (이월 보유분 제외)
 const tradedClosedToday=sym=>LOG().e.some(x=>!x._d&&!x.open&&x.sym===sym);
-const soldHide=sym=>isSL(sym)||tradedClosedToday(sym); // 매도한 종목: 아침 8시까지 어디에도 안 보임
+const soldHide=sym=>isSL(sym)||tradedClosedToday(sym); // 매도한 종목: 애프터장 종료까지 어디에도 안 보임
 function todayStats(l=LOG()){const td=l.e.filter(x=>!x._d),cl=td.filter(x=>!x.open&&x.exit>0),op=l.e.filter(x=>x.open);
   const wins=cl.filter(x=>x.exit>x.price).length,losses=cl.filter(x=>x.exit<x.price).length;
   return{td,cl,op,wins,losses,used:td.length,re:realized(l)}}
@@ -844,7 +862,7 @@ function expOpen(sym){clearAP();EXP=sym;FROZ=null;sel=sym;XH=null;OFF=0;delete C
 function expHTML(r,order){const sg=analyzeSignal(r,CH[r.sym]),sn=SNAP&&SNAP.sym===r.sym?SNAP:null,wide=isWide();simEnsure(r);
   const ck=(ok,t)=>`<span class="ck ${ok==null?'':ok?'g':'b'}">${t}</span>`,dh=r.dayHigh>0?(r.price/r.dayHigh-1)*100:0;
   const sprTxt=r.spr!=null?`스프레드 ${f2(r.spr,1)}%${r.wide?' 주의':''}`:'스프레드 –';
-  const chips=[ck(r.best<=10,'5분 '+pc(r.best)),ck(r.above&&r.vwapDist<=7,r.above?'VWAP '+pc(r.vwapDist):'VWAP 아래'),ck(dh<=-4,'고점 '+pc(dh)),ck(r.spr==null?null:!r.wide,sprTxt)].join('');
+  const p5=pass5Of(r),chips=`<span class="ck" style="font-weight:700">진입 점검 ${p5.n}/5</span>`+p5.c.map(x=>ck(x.ok,(x.ok===true?'✓ ':x.ok===false?'✕ ':'… ')+x.t)).join('')+ck(dh<=-4,'고점 '+pc(dh));
   const sim=r.sim&&!r.sim.none?ck(!r.sim.red,`유사 5분 ↑${Math.round(r.sim.h[5].uP)} ↓${Math.round(r.sim.h[5].dP)}`):'';
   const more=keyBadges(r,sg.label).slice(2).filter(b=>!/>(스프레드|과이격|고점 )/.test(b)).join('');
   const d=sn&&sn.price>0?(r.price/sn.price-1)*100:0;
@@ -886,10 +904,10 @@ async function recordEntry(sym,price,qty,tgt){tgt=+tgt>0?+tgt:null;if(entering||
   const pnl=st.re,nn=NW.m[sym],np=newsPick(nn);
   const warn=[deadWin()?`⚠ 휴식 시간대 (~한국 ${kst(restEndMs())}) — 개장 30분 전까지 쉬세요`:'',np&&np.neg?`⚠ 악재 뉴스 [${esc(np.tag)}] ${esc(np.h)}`:'',nn&&nn.st==='none'?'⚠ 확인된 뉴스 없음 — 재료 불명':'',rr.late?'⚠ 추격 구간입니다.':'',rr.wide?`⚠ 스프레드 ${f2(rr.spr,1)}% — 기준 ${S.maxSpread}% 초과.`:'',rr.faded?`⚠ 당일 고점 대비 ${Math.round(rr.fade)}%.`:'',
     (simEnsure(rr),rr.sim&&rr.sim.red)?`⚠ 비슷한 과거 장면 100개 중 ${rr.sim.h[5].D}건이 5분 뒤 −2% 이상 내림`:'',rr.thin?'⚠ 저유동 종목':'',
-    rr.vwHard?`⚠ VWAP +${Math.round(rr.vwapDist)}% 과이격`:'',(secOf(sym)||{}).r30?'⚠ SEC 증자 서류 30일 이내':'',(rsOf(sym)||{}).d?'⚠ 최근 1년 액면병합 이력':'',newsWait(sym)>0?'⚠ 뉴스 직후 — 첫 5분봉 마감 전':''].filter(Boolean).join('<br>'),
-    hot=!!(np&&np.neg)||!!(rr.sim&&rr.sim.red)||!!rr.thin||!!rr.vwHard||!!rr.wide||!!(secOf(sym)||{}).r30||newsWait(sym)>0||deadWin();
+    rr.vwHard?`⚠ VWAP +${Math.round(rr.vwapDist)}% 과이격`:'',(secOf(sym)||{}).r30?'⚠ SEC 증자 서류 30일 이내':'',(rsOf(sym)||{}).d?'⚠ 최근 1년 액면병합 이력':'',newsWait(sym)>0?'⚠ 뉴스 직후 — 첫 5분봉 마감 전':'',(p=>p&&!p.all?`⚠ 진입 점검 ${p.n}/5 — 미달: ${p.c.filter(x=>x.ok!==true).map(x=>esc(x.t)).join(', ')}`:'')(rr.sym?pass5Of(rr):null)].filter(Boolean).join('<br>'),
+    hot=!!(np&&np.neg)||!!(rr.sim&&rr.sim.red)||!!rr.thin||!!rr.vwHard||!!rr.wide||!!(secOf(sym)||{}).r30||newsWait(sym)>0||deadWin()||!!(rr.sym&&pass5Of(rr).c[0].ok!==true);
   if(pnl>0){if(!await ask({title:`수익 중 ${st.used+1}/${S.maxTrades}번째 진입`,motto:true,body:`이미 오늘 <b>+$${pnl.toFixed(0)}</b> 확보했습니다. 여기서 종료해도 오늘 승리입니다.${warn?'<br>'+warn:''}`,ok:'진입 기록',wait:10,checks:['이미 딴 수익을 지킬 손절선(10분·−15%)을 지킨다','동일 종목 재진입·추격이 아니다']}))return}
-  else if(!await ask({title:hot?'위험 신호가 있는 진입':`진입 확인 (${st.used+1}/${S.maxTrades}번째 종목)`,motto:true,body:`<b>${esc(sym)}</b> ${qty}주 @ $${price}${tgt?` · 목표 $${tgt}`:''} · 비상손절 $${px(price*(1-S.stop/100))}${warn?'<br>'+warn:''}`,ok:'진입 기록',wait:hot?10:0,checks:[`비상 손절(−${S.stop}%) 주문·알림 준비 완료`,'10분째 매수가 아래면 즉시 매도한다','물타기 0회 · 이번 거래 후 종료 기준을 따른다']}))return;
+  else if(!await ask({title:hot?'위험 신호가 있는 진입':'진입 확인 (오늘 단 1회)',motto:true,body:`<b>${esc(sym)}</b> ${qty}주 @ $${price}${tgt?` · 목표 $${tgt}`:''} · 비상손절 $${px(price*(1-S.stop/100))}${warn?'<br>'+warn:''}`,ok:'진입 기록',wait:hot?10:0,checks:[`비상 손절(−${S.stop}%) 주문·알림 준비 완료`,'10분째 매수가 아래면 즉시 매도한다','물타기 0회 · 청산하면 수익·손실 무관 오늘 종료']}))return;
   if(isLocked())return;if(!canEnter()){toast(`진입 시간이 끝났습니다 · ${winText()}`,6000);return}const l2=LOG();if(nT(l2)>=S.maxTrades||l2.e.some(x=>x.open)){checkLimits();return}
   clearAP();l2.e.push({id:Date.now(),sym,t:Date.now(),price,qty,stop:+(price*(1-S.stop/100)).toFixed(4),open:true,sig:sg?sg.score:null,sigL:sg?sg.label:'',sess:session(),band:bandOf(price),spr:rr.spr!=null?+rr.spr.toFixed(2):null,chg:rr.chg!=null?+rr.chg.toFixed(1):null,avgDown:false,chk:true,reentry:pnl>0,tgt});saveLog(l2);
   toast(`진입 기록: ${sym} ${qty}주 @ $${price} · 10분 타이머 시작`,5000);
@@ -898,7 +916,7 @@ function closeEntry(id,px_){const l=LOG(),e=l.e.find(x=>x.id===id);if(!e||!e.ope
   e.open=false;e.exit=px_;e.exitT=Date.now();saveLog(l);hideAlarm(id);
   if(!l.e.some(x=>x.open&&x.sym===e.sym))slLock(e.sym,px_,'close');
   checkLimits();checkLock(true);
-  if(isLocked()&&!l.e.some(x=>x.open)){const w=ls.get('ss_lockWhy',{});if(w.pendingVpn){w.pendingVpn=false;ls.set('ss_lockWhy',w);triggerVpnLock(ls.get('ss_lock',0),w.why||'manual',false)}}
+  if(isLocked()&&!l.e.some(x=>x.open)){const w=ls.get('ss_lockWhy',{});if(w.pendingVpn){w.pendingVpn=false;w.vpnAt=Date.now()+VPN_DELAY;ls.set('ss_lockWhy',w);checkLock(true)}}
   if(!isLocked()){const st=todayStats();const d=(px_-e.price)*e.qty;toast(`청산 완료 (${usd(d)}) · ${e.sym} 오늘 잠금 · 남은 종목 ${Math.max(0,S.maxTrades-st.cl.length)}건`,6000)}
   render(true)}
 function delEntry(id){const l=LOG();l.e=l.e.filter(x=>x.id!==id);saveLog(l);render(true)}
@@ -907,9 +925,9 @@ function delEntry(id){const l=LOG();l.e=l.e.filter(x=>x.id!==id);saveLog(l);rend
 function nextTD(d){for(let i=0;i<10;i++){d=new Date(Date.parse(d+'T12:00:00Z')+864e5).toISOString().slice(0,10);const cd=calDay(d),wd=new Date(d+'T12:00:00Z').getUTCDay();if(cd!==null&&!(cd===undefined&&(wd===0||wd===6)))return d}return d}
 const isTD=d=>{const cd=calDay(d),wd=new Date(d+'T12:00:00Z').getUTCDay();return cd!==null&&!(cd===undefined&&(wd===0||wd===6))};
 // 종목 잠금: 다음 프리장 시작(04:00 ET)에 해제. 04:00 ET 전에 잠그면 그날 프리장 시작에 해제
-function slUntil(t=Date.now()){return next8(t)}
+function slUntil(t=Date.now()){return afterEnd(t)}
 // 하루 전체 잠금('오늘 매매 종료'): 다가오는 거래일까지 덮도록 다음 거래일 프리장 시작에 해제
-function dayUntil(t=Date.now()){return next8(t)}
+function dayUntil(t=Date.now()){return afterEnd(t)}
 const SL_GRACE=6e4;let SLK=ls.get('ss_slock',{});
 function slPrune(){const now=Date.now();let ch=false;for(const k in SLK)if(!(SLK[k].until>now)){delete SLK[k];ch=true}if(ch)ls.set('ss_slock',SLK)}
 const isSL=sym=>{const x=SLK[sym];return!!(x&&x.until>Date.now())};
@@ -926,7 +944,7 @@ async function slServer(){const now=Date.now();if(S.demo||!rvOn()||slSending||no
     if(now-slFailAt>=3*6e4&&now-slSyncAt>5*6e4){slSyncAt=now;const j=await rvGet({a:'locks'});let ch=false;for(const y of(j&&j.locks)||[])if(y.until>now&&!SLK[y.s]){SLK[y.s]={t:y.t,until:y.until,px:y.p,src:y.src,sent:true,remote:true};ch=true}if(ch){ls.set('ss_slock',SLK);if(sel&&isSL(sel)){sel=null;$('dsheet')&&$('dsheet').classList.remove('open')}render()}}}
   catch(e){slFailAt=Date.now()}finally{slSending=false}}
 function slHTML(){slPrune();const L=Object.entries(SLK).sort((a,b)=>b[1].t-a[1].t),now=Date.now();
-  return`<div class="lgc"><b>오늘 거래함 · 잠금 ${L.length}종목</b><div class="sm">아침 8시에 자동 해제 · 시세·알림 모두 숨김</div>${L.length?L.map(([sym,x])=>{const left=Math.ceil((SL_GRACE-(now-x.t))/1e3);return`<div class="lgr"><div><b>${esc(sym)}</b> <span class="sm">${x.src==='close'?'청산 기록':'직접 잠금'}${x.remote?' · 다른 기기':''} · ${kstHM(x.until)} 해제</span></div>${!x.hard&&!x.sent&&left>0?`<button class="btn" data-sunlock="${esc(sym)}">취소 (${left}초)</button>`:''}</div>`}).join(''):'<div class="sm" style="padding-top:6px">없음</div>'}</div>`}
+  return`<div class="lgc"><b>오늘 거래함 · 잠금 ${L.length}종목</b><div class="sm">애프터장 종료 시 자동 해제 · 시세·알림 모두 숨김</div>${L.length?L.map(([sym,x])=>{const left=Math.ceil((SL_GRACE-(now-x.t))/1e3);return`<div class="lgr"><div><b>${esc(sym)}</b> <span class="sm">${x.src==='close'?'청산 기록':'직접 잠금'}${x.remote?' · 다른 기기':''} · ${kstHM(x.until)} 해제</span></div>${!x.hard&&!x.sent&&left>0?`<button class="btn" data-sunlock="${esc(sym)}">취소 (${left}초)</button>`:''}</div>`}).join(''):'<div class="sm" style="padding-top:6px">없음</div>'}</div>`}
 // TradeLock VPN v2.2 딥링크 연동 (보안 폴더 내 동일 영역 실행 시 자동 호출)
 const isAndroid=()=>/Android/i.test(navigator.userAgent||'');
 function vpnLockUrl(until,why='manual'){return`tradelock://lock?until=${Math.round(until)}&why=${encodeURIComponent(why||'manual')}`}
@@ -944,10 +962,20 @@ function triggerVpnLock(until,why='manual',manualClick=false){
 function unlockAt(){return dayUntil()}
 const isLocked=()=>ls.get('ss_lock',0)>Date.now();
 function setLock(why='manual',info={}){const v=typeof info==='object'&&info?info:{val:info},until=unlockAt(),hasOpen=LOG().e.some(x=>x.open);
-  ls.set('ss_lock',until);ls.set('ss_lockWhy',Object.assign({why,pendingVpn:hasOpen},v));
+  const delay=why!=='manual'&&!hasOpen; // 청산으로 걸린 잠금: 출금할 2분 여유 뒤 VPN (수동 잠금은 즉시)
+  ls.set('ss_lock',until);ls.set('ss_lockWhy',Object.assign({why,pendingVpn:hasOpen,vpnAt:delay?Date.now()+VPN_DELAY:0},v));
   $('sheet')&&$('sheet').classList.remove('open');$('dsheet')&&$('dsheet').classList.remove('open');$('modal')&&$('modal').classList.remove('open');
   checkLock(true);
-  if(!hasOpen&&S.vpnLink){triggerVpnLock(until,why,false)}}
+  if(!hasOpen&&!delay&&S.vpnLink){triggerVpnLock(until,why,false)}}
+// 출금 여유 2분: 잠금 화면 카운트다운 → 끝나면 TradeLock VPN 호출. 백그라운드에서 막혔으면 화면 복귀 즉시 호출
+const VPN_DELAY=120000;
+function vpnPending(){const w=ls.get('ss_lockWhy',null);return isLocked()&&w&&w.vpnAt>0&&!w.vpnDone&&!LOG().e.some(x=>x.open)?w:null}
+function drawVpnCd(){const el=$('vpnCd');if(!el)return;const w=vpnPending();if(!w){el.style.display='none';return}
+  const s=Math.max(0,Math.ceil((w.vpnAt-Date.now())/1e3));el.style.display='';el.textContent=`출금 여유 시간 ${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')} · 끝나면 TradeLock VPN 자동 잠금`}
+function vpnCheck(){const w=vpnPending();if(!w)return;if(Date.now()<w.vpnAt){drawVpnCd();return}
+  w.vpnDone=1;ls.set('ss_lockWhy',w);const ok=S.vpnLink?triggerVpnLock(ls.get('ss_lock',0),w.why||'manual',false):false;
+  try{navigator.vibrate&&navigator.vibrate([400,120,400])}catch(e){}beep(false);
+  toast(ok?'출금 여유 2분 끝 — TradeLock VPN 잠금 실행':'출금 여유 2분 끝 — 잠금 화면 버튼으로 TradeLock VPN을 실행하세요',8000);checkLock(true)}
 let wasLocked=false;
 function lockCountdownText(){const left=Math.max(0,ls.get('ss_lock',0)-Date.now()),s=Math.floor(left/1e3),h=Math.floor(s/3600),m=Math.floor((s%3600)/60),sc=s%60;
   return h?`${h}시간 ${String(m).padStart(2,'0')}분 ${String(sc).padStart(2,'0')}초 남음`:`${m}분 ${String(sc).padStart(2,'0')}초 남음`}
@@ -961,15 +989,15 @@ function checkLock(force){const on=isLocked();
     target:['✓ 목표 수익 달성','lbadge',`목표 달성 ${usd(val,0)} · 매매 종료`,'수익 중 재진입은 기록상 가장 큰 손실 원인이었습니다. 번 돈을 지키고 여기서 끝냅니다.'],
     loss1:['🔒 1패 즉시 종료','lbadge loss','손실 1회 — 오늘 매매 종료','첫 손실 직후 복구 매매는 승률 57%, 평균 −6.8%였습니다. 규칙대로 오늘을 닫습니다.'],
     loss:['🔒 손실 한도 도달','lbadge loss',`손실 한도 도달 (${usd(val,0)})`,'한도에서 멈추는 것이 계좌를 지킵니다. 내일 깨끗한 상태로 다시 시작하세요.'],
-    trades:['✓ 오늘 종목 완료','lbadge',`오늘 최대 ${w.maxTrades||S.maxTrades}종목 완료`,'약속한 하루 종목 수를 모두 마쳤습니다. 추가 매매 없이 오늘을 마감합니다.'],
-    manual:['🔒 오늘 매매 종료','lbadge neu','오늘 매매는 여기까지','스스로 멈춘 날이 계좌를 지킵니다. 아침 8시까지 푹 쉬세요.']
-  }[w.why]||['🔒 오늘 매매 종료','lbadge neu','오늘 매매는 여기까지','아침 8시에 자동으로 열립니다.'];
+    trades:['✓ 오늘 1회 완료','lbadge','오늘 1회 진입·청산 완료','수익이든 손실이든 청산했으면 오늘은 끝입니다. 추가 매매 없이 마감합니다.'],
+    manual:['🔒 오늘 매매 종료','lbadge neu','오늘 매매는 여기까지','스스로 멈춘 날이 계좌를 지킵니다. 애프터장이 끝날 때까지 푹 쉬세요.']
+  }[w.why]||['🔒 오늘 매매 종료','lbadge neu','오늘 매매는 여기까지','애프터장 종료 시 자동으로 열립니다.'];
   const lb=$('lockB');if(lb){lb.textContent=CFG[0];lb.className=CFG[1]}
   $('lockT').textContent=CFG[2];$('lockP').textContent=CFG[3];
   const lsEl=$('lockSum');if(lsEl)lsEl.innerHTML=`오늘 청산 <b>${st.cl.length}건</b> (승 <b class="up">${st.wins}</b> / 패 <b class="dn">${st.losses}</b>) · 실현 <b class="${st.re>=0?'up':'dn'}">${usd(st.re)}</b>`;
   drawLockCd();
-  const op=st.op,ut=$('lockUntilTxt');if(ut)ut.textContent=`아침 8시(${kstHM(until)})에 자동 해제 · 해제 버튼 없음`+(S.vpnLink&&!op.length?' · TradeLock VPN 자동 연동':'');
-  const vb=$('vpnLockBtn');if(vb){const show=!!S.vpnLink&&!op.length&&until>Date.now();vb.style.display=show?'inline-flex':'none';if(show)vb.href=vpnLockUrl(until,w.why||'manual')}
+  const op=st.op,ut=$('lockUntilTxt');if(ut)ut.textContent=`애프터장 종료 시(${kstHM(until)}) 자동 해제 · 해제 버튼 없음`+(S.vpnLink&&!op.length?' · TradeLock VPN 자동 연동':'');
+  const vb=$('vpnLockBtn');if(vb){const show=!!S.vpnLink&&!op.length&&until>Date.now();vb.style.display=show?'inline-flex':'none';if(show){vb.href=vpnLockUrl(until,w.why||'manual');vb.textContent=vpnPending()?'출금 완료 · 지금 바로 TradeLock 잠금':(w.vpnDone||ls.get('ss_vpnSent',0)===until?'🔒 TradeLock VPN 잠금 다시 실행':'🔒 TradeLock VPN 잠금 실행')}}drawVpnCd();
   const dr=$('demoReset');if(dr)dr.style.display=S.demo?'inline-flex':'none';
   const lp=$('lockPos'),ae=document.activeElement;if(!force&&ae&&ae.tagName==='INPUT'&&lp.contains(ae))return;
   lp.innerHTML=op.length?'<b>미청산 보유 종목 — 정리 후 청산 기록</b>'+op.map(e=>{const r=rows.find(x=>x.sym===e.sym),c=r?r.price:0;return`<div class="lgr lgr-op"><div><b>${esc(e.sym)}</b> ${e.qty}주 @ $${px(e.price)}</div><div class="erow sell">${tickInputHTML('lx'+e.id,c?tickRound(c):'',c||e.price,'청산가',true)}<button type="button" class="btn cpbtn" data-cpin="lx${e.id}" data-cpl="매도 단가">복사</button><button type="button" class="btn p" data-lclose="${e.id}">청산</button></div></div>`}).join(''):''}
@@ -1003,7 +1031,7 @@ const TABS=[['pri','우선순위'],['pm','18~20시'],['m5','5분 급등'],['vol'
 const visTabs=()=>simpleNow()?[['pri','우선순위'],['log','기록'],['rv','복기']]:TABS;
 if(simpleNow()&&!['pri','log','rv'].includes(tab))tab='pri';
 function drawMission(l){const el=$('mission');if(!el)return;const st=todayStats(l);
-  el.innerHTML=`<div class="mission${st.wins>0?' haswin':''}"><div class="mstats"><span>성공 <b class="${st.wins>0?'up':''}">${st.wins}${S.maxWins>0?'/'+S.maxWins:''}</b></span><span>종목 <b>${st.cl.length}/${S.maxTrades}</b></span><span>실현 <b class="${st.re>=0?'up':'dn'}">${usd(st.re,0)}</b></span><span>동일종목 <b>0회</b> · ${S.oneLoss?'1패 종료':'3종목 후 종료'}</span></div><button type="button" class="mbtn${st.wins>0?' win':''}" data-quicklock>${st.wins>0?'지금 종료 (잠금)':'오늘 종료'}</button><div class="mmotto">손절 후 상승은 놓친 기회 · 미룬 뒤 폭락은 내 자산의 손실 · 목표는 규칙 준수</div></div>`}
+  el.innerHTML=`<div class="mission${st.wins>0?' haswin':''}"><div class="mstats"><span>성공 <b class="${st.wins>0?'up':''}">${st.wins}${S.maxWins>0?'/'+S.maxWins:''}</b></span><span>진입 <b>${st.used}/1</b></span><span>실현 <b class="${st.re>=0?'up':'dn'}">${usd(st.re,0)}</b></span><span>동일종목 <b>0회</b> · 청산하면 오늘 종료</span></div><button type="button" class="mbtn${st.wins>0?' win':''}" data-quicklock>${st.wins>0?'지금 종료 (잠금)':'오늘 종료'}</button><div class="mmotto">손절 후 상승은 놓친 기회 · 미룬 뒤 폭락은 내 자산의 손실 · 목표는 규칙 준수</div></div>`}
 function sorted(t){return rows.filter(r=>inTab(t,r)).sort((a,b)=>t==='m5'?(a.late-b.late)||(b.best-a.best):t==='vol'?b.vr-a.vr:b.score-a.score)}
 function keyBadges(r,lab=''){const B=[],SK={'악재 뉴스':'악재 뉴스','스프레드 넓음':'스프레드','추격 주의':'늦음','체결 멈춤':'정지?'};const add=(c,cls,t)=>{if(c&&SK[lab]!==t&&!(lab==='VWAP 과이격'&&/^과이격/.test(t)))B.push(`<span class="bd ${cls}">${t}</span>`)};
   add(r.held,'bn','보유');add(newSet.has(r.sym),'bn','NEW');add(newsNeg(r.sym),'bl','악재 뉴스');add((secOf(r.sym)||{}).r30,'bl','증자서류 30일');add(r.vwHard,'bl','과이격 +'+Math.round(r.vwapDist)+'%');add(r.chase,'bl','추격');add(r.late,'bl','늦음');add(r.thin,'ba','저유동');add(r.flat,'bl','멈춤');add(r.halt,'bl','정지?');add(r.wide,'bl','스프레드');add(newsWait(r.sym)>0,'ba','뉴스 대기');add((rsOf(r.sym)||{}).d,'ba','병합');add(r.faded,'ba','고점 '+Math.round(r.fade)+'%');add(r.watch,'','관심');return B}
@@ -1524,7 +1552,7 @@ const IDS=Object.keys(DEF);
 function openSet(){for(const k of IDS){const e=$('s_'+k);if(e)e.value=S[k]}$('sheet').classList.add('open')}
 $('bSet').onclick=openSet;$('sClose').onclick=()=>{$('sheet').classList.remove('open');$('s_sec').type='password';$('secShow').textContent='보기'};
 $('sSave').onclick=()=>{const oldAcct=S.acct,POSK=new Set(['pmax','iv','full','cap','stop','maxpos','maxTrades']);for(const k of IDS){const e=$('s_'+k);if(!e)continue;const raw=e.value.trim();if(NUMK.includes(k)){const v=+raw;S[k]=raw===''||!isFinite(v)||(POSK.has(k)&&v<=0)?DEF[k]:v}else S[k]=raw}
-  S.maxTrades=Math.max(1,Math.min(3,Math.round(S.maxTrades)));S.maxWins=Math.max(0,Math.min(S.maxTrades,Math.round(S.maxWins)||0));if(S.fixAmt<0)S.fixAmt=0;
+  S.maxTrades=1;S.maxWins=0;if(S.fixAmt<0)S.fixAmt=0;
   if(simpleNow()&&!['pri','log','rv'].includes(tab)){tab='pri';ls.set('ss_tab',tab)}
   ls.set('ss_set',S);RVS.at=0;RVS.err='';RVS.live=null;RVS.days=[];RVS.day={};RVSEL=null;$('s_sec').type='password';$('secShow').textContent='보기';if(oldAcct!==S.acct){ls.set('ss_univ',null);ls.set('ss_cal',null);CAL=null}UNIV=null;FULL={at:0,hot:[],n:0,px:{}};seen=new Set();DM=null;$('sheet').classList.remove('open');checkLimits();checkLock(true);cycle()};
 const closeSheet=()=>$('dsheet').classList.remove('open');
@@ -1640,10 +1668,11 @@ document.addEventListener('input',e=>{const tt=e.target;
     if(e.target.id==='eP'&&p>0){syncEntryBox(detEl,sel,p,null,false,false,true)}
     else if(e.target.id==='eQ'&&p>0){syncEntryBox(detEl,sel,p,q,false,false,false)}}});
 
-$('bAlert').onclick=()=>{alertOn=!alertOn;$('bAlert').classList.toggle('on',alertOn);if(alertOn){try{if(!actx)actx=new(window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume().catch(()=>{})}catch(x){}beep();toast('새 급등 종목·타이머 알림을 소리와 진동으로 알립니다')}};
+$('bAlert').onclick=()=>{alertOn=!alertOn;$('bAlert').classList.toggle('on',alertOn);if(alertOn){try{if(!actx)actx=new(window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume().catch(()=>{})}catch(x){}beep();toast('손절·타이머·악재·잠금 경고만 소리와 진동으로 알립니다 (새 종목 알림음 없음)')}};
 let wakeWanted=false;async function reqWake(){try{wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>{wake=null;$('bWake').classList.toggle('on',wakeWanted)});$('bWake').classList.add('on')}catch(x){wake=null;wakeWanted=false;$('bWake').classList.remove('on');toast('이 브라우저는 화면 켜짐 유지를 지원하지 않습니다')}}
 $('bWake').onclick=async()=>{if(wakeWanted||wake){wakeWanted=false;if(wake){try{await wake.release()}catch(x){}wake=null}$('bWake').classList.remove('on')}else{wakeWanted=true;await reqWake()}};
-$('bLock').onclick=async()=>{const st=todayStats();if(await ask({title:'오늘 매매 완전 종료',motto:true,body:`잠그면 <b>해제 버튼 없이</b> 아침 8시(${kstHM(dayUntil())})까지 열리지 않습니다.${st.op.length?'<br><b class="dn">주의: 현재 보유 종목이 있습니다. 잠금 화면에서 청산 기록은 가능합니다.</b>':''}`,ok:'오늘 매매 닫기'}))setLock('manual',{val:st.re,wins:st.wins,losses:st.losses})};
+$('bLock').onclick=async()=>{const st=todayStats();if(await ask({title:'오늘 매매 완전 종료',motto:true,body:`잠그면 <b>해제 버튼 없이</b> 애프터장 종료 시(${kstHM(dayUntil())})까지 열리지 않습니다.${st.op.length?'<br><b class="dn">주의: 현재 보유 종목이 있습니다. 잠금 화면에서 청산 기록은 가능합니다.</b>':''}`,ok:'오늘 매매 닫기'}))setLock('manual',{val:st.re,wins:st.wins,losses:st.losses})};
+$('vpnLockBtn').addEventListener('click',()=>{const w=ls.get('ss_lockWhy',{})||{};w.vpnDone=1;ls.set('ss_lockWhy',w);ls.set('ss_vpnSent',ls.get('ss_lock',0));setTimeout(()=>checkLock(true),300)});
 $('demoReset').onclick=()=>{if(!S.demo)return;const a=ALL();delete a[tradeDay()];ls.set('ss_logs',a);SLK={};ls.set('ss_slock',{});ls.set('ss_lock',0);ls.set('ss_lockWhy',null);ls.set('ss_vpnSent',0);wasLocked=false;location.reload()};
 $('vpnTestBtn').onclick=()=>{const u=`tradelock://lock?min=1&why=test`;if(!isAndroid()){toast('안드로이드(폴드 7) 보안 폴더 브라우저에서 눌러 주세요 · '+u,5000);return}try{const a=document.createElement('a');a.href=u;a.style.display='none';document.body.appendChild(a);a.click();a.remove();toast('TradeLock VPN v2.2 (1분 테스트) 호출함',3000)}catch(e){location.href=u}};
 // ---------- 매수 경과 타이머 (상태 줄 오른쪽 고정) ----------
@@ -1669,7 +1698,7 @@ $('tmr').addEventListener('click',async ev=>{const b=ev.target.closest('button')
   else if(b.hasAttribute('data-tstop')){ls.set('ss_tmr',null);drawTmr()}});
 addEventListener('resize',tmrPos);
 let lastLim=0,lastMin=0;
-function tick(){const now=Date.now();
+function tick(){const now=Date.now();vpnCheck();
   if(isLocked()){drawLockCd();const op0=LOG().e.filter(x=>x.open);if(!op0.length){if(now-lastMin>=60000){lastMin=now;slPrune()}return}}
   else if(wasLocked){checkLock(true);return}
   drawTmr();for(const el of document.querySelectorAll('[data-since]'))el.textContent=mmss((now-+el.dataset.since)/1e3);tmrPos();if(Object.keys(SLK).length||now-slSyncAt>5*6e4)slServer();if(tab==='log')for(const b of document.querySelectorAll('[data-sunlock]')){const x=SLK[b.dataset.sunlock],left=x?Math.ceil((SL_GRACE-(now-x.t))/1e3):0;if(left>0)b.textContent=`취소 (${left}초)`;else b.remove()}if(now>=next&&!document.hidden&&!busy)cycle();else drawStat();
@@ -1687,7 +1716,7 @@ function tick(){const now=Date.now();
     if(m>=60&&!e.n60){e.n60=1;ch=true;showAlarm(e,'60',r?r.price:0)}
     if(r&&r.price>0&&r.price<=e.stop&&!e.ns){e.ns=1;ch=true;showAlarm(e,'stop',r.price)}}
   if(ch)saveLog(l);if(now-lastLim>=5000){lastLim=now;checkLimits()}if(now-lastMin>=60000){lastMin=now;slPrune();checkLock();drawBans(l)}}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(wakeWanted&&!wake)reqWake();if(Date.now()>=next)cycle()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){vpnCheck();if(wakeWanted&&!wake)reqWake();if(Date.now()>=next)cycle()}});
 addEventListener('resize',()=>drawDet());
 checkLimits();checkLock(true);if(!isLocked()||LOG().e.some(x=>x.open)){simLoad();cycle()}setInterval(tick,1000);
 }
